@@ -26,6 +26,24 @@
         <p class="input-hint">{{ t('admin.accounts.notesHint') }}</p>
       </div>
 
+      <!-- 自定义平台的 apikey 账号：默认只显示基础项 -->
+      <div
+        v-if="isSimpleKeyAccount"
+        class="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-200"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span>{{ t('admin.accounts.simpleKeyHint') }}</span>
+          <button
+            type="button"
+            class="shrink-0 underline"
+            data-testid="toggle-advanced-fields"
+            @click="showAdvancedFields = !showAdvancedFields"
+          >
+            {{ showAdvancedFields ? t('admin.accounts.hideAdvancedFields') : t('admin.accounts.showAdvancedFields') }}
+          </button>
+        </div>
+      </div>
+
       <!-- API Key fields (only for apikey type) -->
       <div v-if="account.type === 'apikey'" class="space-y-4">
         <div v-if="!isCNApiKeyAccount || editApiProtocol !== 'adaptive'">
@@ -250,9 +268,9 @@
           <p class="input-hint">{{ t('admin.accounts.leaveEmptyToKeep') }}</p>
         </div>
 
-        <!-- Model Restriction Section (不适用于 Antigravity) -->
+        <!-- Model Restriction Section (不适用于 Antigravity)；自定义平台的 Key 账号默认收起 -->
         <div
-          v-if="account.platform !== 'antigravity'"
+          v-if="account.platform !== 'antigravity' && (!isSimpleKeyAccount || showAdvancedFields)"
           class="border-t border-gray-200 pt-4 dark:border-dark-600"
           :data-testid="account.platform === 'grok' ? 'grok-model-settings' : undefined"
         >
@@ -834,7 +852,7 @@
       </div>
 
       <!-- Header Override Section (eligible API-key platforms + grok OAuth) -->
-      <div v-if="headerOverrideCapable" class="border-t border-gray-200 pt-4 dark:border-dark-600">
+      <div v-if="headerOverrideCapable && (!isSimpleKeyAccount || showAdvancedFields)" class="border-t border-gray-200 pt-4 dark:border-dark-600">
         <div class="mb-3 flex items-center justify-between">
           <div>
             <label class="input-label mb-0">{{ t('admin.accounts.headerOverride.title') }}</label>
@@ -3399,6 +3417,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 
 import { adminAPI } from '@/api/admin'
+import { getPlatformSpec } from '@/constants/platformCatalog'
 import { useQuotaNotifyState } from '@/composables/useQuotaNotifyState'
 import type {
   Account,
@@ -3532,6 +3551,22 @@ const browserTimeZone = getBrowserTimeZone()
 // Spark 影子账号(parent_account_id 非空):代理恒继承母账号,不可独立编辑(外审 B/P1),
 // 故隐藏代理选择器。
 const isSparkShadow = computed(() => props.account?.parent_account_id != null)
+
+/**
+ * 自定义平台（NVIDIA/AMD 这类免费上游）的 apikey 账号：账号只是一个 Key，
+ * 模型、映射、协议全在平台侧配置，所以这里只保留「名称/Key/并发/优先级」等基础项，
+ * 把上游为「一个账号一个平台」设计的几十个字段收起来（可手动展开）。
+ */
+const isSimpleKeyAccount = computed(() => {
+  const acc = props.account
+  if (!acc || acc.type !== 'apikey') return false
+  const spec = getPlatformSpec(acc.platform)
+  if (!spec) return false
+  // 自定义平台由平台清单下发（无 litellm_provider），内置平台都有。
+  return !spec.litellm_provider
+})
+
+const showAdvancedFields = ref(false)
 
 const hideAccountLongContextBilling = computed(() => {
   // 分组成员按平台派生：账号属于「包含其平台」的所有分组（主平台或并入平台）。

@@ -122,6 +122,45 @@ export interface ModelTestSummary {
   results: ModelTestResult[]
 }
 
+/** 后台「测试上游全部模型」任务的状态。 */
+export interface ModelTestJob {
+  ID: string
+  Status: 'running' | 'done' | 'failed'
+  Total: number
+  Done: number
+  Passed: number
+  TimedOut: number
+  Failed: number
+  Results: ModelTestResult[]
+  Error?: string
+  StartedAt: string
+  EndedAt?: string | null
+}
+
+/**
+ * 提交一次「上游全部模型」的连通性测试（后台任务）。
+ * refresh=true 时先实时向上游拉取模型清单，测的是上游真正提供的模型。
+ */
+export async function startTestAllModels(
+  platformId: string,
+  payload: { api_key?: string; base_url?: string; refresh?: boolean } = {}
+): Promise<{ job_id: string; total: number; models: string[] }> {
+  const { data } = await apiClient.post<{ job_id: string; total: number; models: string[] }>(
+    `/admin/platforms/${encodeURIComponent(platformId)}/test-all-models`,
+    payload,
+    { timeout: 120000 }
+  )
+  return data
+}
+
+/** 轮询后台测试进度。 */
+export async function getTestJob(jobId: string): Promise<ModelTestJob> {
+  const { data } = await apiClient.get<ModelTestJob>(
+    `/admin/platforms/test-jobs/${encodeURIComponent(jobId)}`
+  )
+  return data
+}
+
 /** 逐个测试平台下的模型是否可用。不传 models 时使用平台配置的清单。 */
 export async function testModels(
   platformId: string,
@@ -156,5 +195,7 @@ export default {
   getCatalog,
   pricingPreview,
   testModels,
+  startTestAllModels,
+  getTestJob,
   fetchModels
 }

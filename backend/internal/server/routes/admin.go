@@ -341,6 +341,8 @@ func registerPlatformRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		platforms.DELETE("/:id", h.Admin.Platform.Delete)
 		platforms.GET("/:id/pricing-preview", h.Admin.Platform.PricingPreview)
 		platforms.POST("/:id/test-models", h.Admin.Platform.TestModels)
+		platforms.POST("/:id/test-all-models", h.Admin.Platform.StartTestAllModels)
+		platforms.GET("/test-jobs/:job_id", h.Admin.Platform.GetTestJob)
 		platforms.POST("/:id/fetch-models", h.Admin.Platform.FetchUpstreamModels)
 	}
 }

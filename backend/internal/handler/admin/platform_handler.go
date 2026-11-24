@@ -25,6 +25,8 @@ type PlatformHandler struct {
 	adminService   service.AdminService
 	billingService *service.BillingService
 	channelService *service.ChannelService
+	// testJobs 保存后台模型测试任务（一次性诊断，内存即可）。
+	testJobs *service.PlatformModelTestJobs
 }
 
 // SetPricingDeps 注入定价预览所需的服务（延迟装配，避免改动 wire 签名）。
@@ -35,7 +37,11 @@ func (h *PlatformHandler) SetPricingDeps(billing *service.BillingService, channe
 
 // NewPlatformHandler 创建平台管理 handler。
 func NewPlatformHandler(registry *service.CustomPlatformRegistry, adminService service.AdminService) *PlatformHandler {
-	return &PlatformHandler{registry: registry, adminService: adminService}
+	return &PlatformHandler{
+		registry:     registry,
+		adminService: adminService,
+		testJobs:     service.NewPlatformModelTestJobs(),
+	}
 }
 
 // SetAdminService 补充注入（用于测试与延迟装配）。
@@ -454,6 +460,103 @@ func (h *PlatformHandler) TestModels(c *gin.Context) {
 		"timed_out": timedOut,
 		"results":   results,
 	})
+}
+
+// TestAllModelsRequest 是「测试上游全部模型」的请求。
+type TestAllModelsRequest struct {
+	// APIKey 为空时取该平台下第一个可用账号的 key。
+	APIKey string `json:"api_key"`
+	// BaseURL 为空时用平台配置的地址（新建流程可显式传入）。
+	BaseURL string `json:"base_url"`
+	// Refresh 为 true 时先向上游重新拉一次模型清单，而不是用平台已保存的清单。
+	Refresh bool `json:"refresh"`
+}
+
+// StartTestAllModels 提交一次「上游全部模型」的连通性测试。
+// POST /api/v1/admin/platforms/:id/test-all-models
+//
+// 模型清单来源：refresh=true 时实时向上游 /v1/models 拉取（这才是「上游到底有哪些模型」），
+// 否则用平台清单。测试在后台跑，立即返回 job_id，前端轮询进度。
+func (h *PlatformHandler) StartTestAllModels(c *gin.Context) {
+	id := strings.TrimSpace(c.Param("id"))
+	var req TestAllModelsRequest
+	_ = c.ShouldBindJSON(&req)
+
+	var platform *service.CustomPlatform
+	if id != "" {
+		if found, ok := h.registry.Lookup(id); ok {
+			platform = found
+		}
+	}
+	baseURL := strings.TrimSpace(req.BaseURL)
+	if baseURL == "" && platform != nil {
+		baseURL = platform.BaseURL
+	}
+	if baseURL == "" {
+		response.BadRequest(c, "base url is required")
+		return
+	}
+
+	apiKey := strings.TrimSpace(req.APIKey)
+	if apiKey == "" && platform != nil {
+		if resolved, err := h.firstAPIKeyForPlatform(c.Request.Context(), id); err == nil {
+			apiKey = resolved
+		}
+	}
+
+	models := []string(nil)
+	if req.Refresh || platform == nil {
+		fetched, err := service.FetchUpstreamModelIDs(c.Request.Context(), baseURL, apiKey)
+		if err != nil {
+			msg := err.Error()
+			if strings.Contains(msg, "HTTP 401") || strings.Contains(msg, "HTTP 403") {
+				msg = "上游要求登录才能查询模型列表，请填写一个该平台的 Key 后重试"
+			} else if strings.Contains(msg, "HTTP 404") {
+				msg = "这个地址下没有模型列表，请确认 Base URL 是否正确（一般以 /v1 结尾）"
+			}
+			response.ErrorFrom(c, infraerrors.New(http.StatusBadGateway, "CUSTOM_PLATFORM_FETCH_MODELS_FAILED", msg))
+			return
+		}
+		models = fetched
+	} else {
+		models = platform.DefaultModelIDs()
+	}
+	if len(models) == 0 {
+		response.BadRequest(c, "upstream reported no models to test")
+		return
+	}
+	if apiKey == "" {
+		response.ErrorFrom(c, infraerrors.BadRequest(
+			"CUSTOM_PLATFORM_NO_TEST_KEY",
+			"no usable account key found for this platform; pass api_key explicitly",
+		))
+		return
+	}
+
+	job := h.testJobs.Start(len(models))
+	go service.RunModelTestJob(h.testJobs, job.ID, baseURL, apiKey, models)
+
+	response.Success(c, gin.H{
+		"job_id": job.ID,
+		"total":  len(models),
+		"models": models,
+	})
+}
+
+// GetTestJob 查询模型测试进度。
+// GET /api/v1/admin/platforms/test-jobs/:job_id
+func (h *PlatformHandler) GetTestJob(c *gin.Context) {
+	jobID := strings.TrimSpace(c.Param("job_id"))
+	if jobID == "" {
+		response.BadRequest(c, "job id is required")
+		return
+	}
+	job := h.testJobs.Get(jobID)
+	if job == nil {
+		response.ErrorFrom(c, infraerrors.New(http.StatusNotFound, "PLATFORM_TEST_JOB_NOT_FOUND", "test job not found or expired"))
+		return
+	}
+	response.Success(c, job)
 }
 
 // firstAPIKeyForPlatform 取该平台下第一个 API Key 账号的 key，供测试使用。

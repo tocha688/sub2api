@@ -131,10 +131,22 @@
                     </button>
                     <button
                       class="mr-2 text-emerald-600 hover:underline dark:text-emerald-400"
+                      data-testid="platform-test-all-models"
                       :disabled="testingPlatformId === platform.id"
+                      :title="t('admin.platforms.test.allHint')"
+                      @click="handleTestAllModels(platform)"
+                    >
+                      {{ testingPlatformId === platform.id
+                        ? t('admin.platforms.test.running')
+                        : t('admin.platforms.test.allAction') }}
+                    </button>
+                    <button
+                      class="mr-2 text-gray-500 hover:underline dark:text-dark-400"
+                      :disabled="testingPlatformId === platform.id"
+                      :title="t('admin.platforms.test.savedHint')"
                       @click="handleTestModels(platform)"
                     >
-                      {{ testingPlatformId === platform.id ? t('admin.platforms.test.running') : t('admin.platforms.test.action') }}
+                      {{ t('admin.platforms.test.action') }}
                     </button>
                     <button class="ml-2 border-l border-gray-200 pl-3 text-red-600 hover:underline dark:border-dark-600 dark:text-red-400" @click="handleDelete(platform)">
                       {{ t('common.delete') }}
@@ -200,12 +212,67 @@
               {{ fetchingModels ? t('admin.platforms.models.fetching') : t('admin.platforms.models.fetch') }}
             </button>
           </div>
-          <textarea
-            v-model="modelsText"
-            rows="6"
-            class="input font-mono"
-            :placeholder="t('admin.platforms.modelsPlaceholder')"
-          ></textarea>
+          <!-- 模型清单：可视化标签列表 + 搜索 + 批量删除，比多行文本框好操作 -->
+          <div class="mt-2 rounded-lg border border-gray-200 dark:border-dark-600">
+            <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 px-2 py-1.5 dark:border-dark-600">
+              <input
+                v-model="modelSearch"
+                type="text"
+                class="input h-8 flex-1 border-0 bg-transparent px-1 py-0 text-sm focus:ring-0 dark:bg-transparent"
+                :placeholder="t('admin.platforms.modelList.searchPlaceholder')"
+              />
+              <span class="whitespace-nowrap text-xs text-gray-400 dark:text-dark-500">
+                {{ t('admin.platforms.modelList.count', { shown: filteredModelList.length, total: modelList.length }) }}
+              </span>
+              <button
+                type="button"
+                class="text-xs text-primary-600 hover:underline dark:text-primary-400"
+                :disabled="filteredModelList.length === 0"
+                @click="selectAllFilteredModels"
+              >
+                {{ t('admin.platforms.modelList.selectAll') }}
+              </button>
+              <button
+                type="button"
+                class="text-xs text-red-600 hover:underline disabled:opacity-40 dark:text-red-400"
+                :disabled="selectedModels.length === 0"
+                @click="removeSelectedModels"
+              >
+                {{ t('admin.platforms.modelList.removeSelected', { count: selectedModels.length }) }}
+              </button>
+            </div>
+            <div class="max-h-56 overflow-y-auto p-2">
+              <div v-if="filteredModelList.length === 0" class="px-1 py-2 text-xs text-gray-400 dark:text-dark-500">
+                {{ modelList.length === 0 ? t('admin.platforms.modelList.emptyList') : t('admin.platforms.modelList.noMatch') }}
+              </div>
+              <label
+                v-for="model in filteredModelList"
+                :key="model"
+                class="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-gray-50 dark:hover:bg-dark-700"
+              >
+                <input
+                  v-model="selectedModels"
+                  type="checkbox"
+                  :value="model"
+                  class="accent-primary-600"
+                />
+                <span class="font-mono text-gray-700 dark:text-dark-200">{{ model }}</span>
+                <span class="text-gray-400 dark:text-dark-500">→ {{ stripVendorPrefix(model) }}</span>
+              </label>
+            </div>
+            <div class="flex items-center gap-2 border-t border-gray-200 px-2 py-1.5 dark:border-dark-600">
+              <input
+                v-model="newModelInput"
+                type="text"
+                class="input h-8 flex-1 font-mono text-sm"
+                :placeholder="t('admin.platforms.modelList.addPlaceholder')"
+                @keydown.enter.prevent="addModelFromInput"
+              />
+              <button type="button" class="btn btn-secondary h-8 px-2 text-xs" @click="addModelFromInput">
+                {{ t('admin.platforms.modelList.add') }}
+              </button>
+            </div>
+          </div>
           <!-- 平台尚未保存时后端拿不到账号 key，需要临时提供一个用于拉取；不会保存。 -->
           <div class="mt-2">
             <label class="input-label">{{ t('admin.platforms.models.fetchKeyLabel') }}</label>
@@ -237,24 +304,29 @@
               <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">
                 {{ mappingRows.length === 0 ? t('admin.platforms.mapping.optionalHint') : t('admin.platforms.mapping.hint') }}
               </p>
+              <p class="mt-1 text-xs text-gray-400 dark:text-dark-500">
+                {{ t('admin.platforms.mapping.example') }}
+              </p>
             </div>
             <div class="flex shrink-0 gap-2">
               <button
                 type="button"
-                class="btn btn-secondary"
+                class="btn btn-primary"
                 :disabled="parsedModels.length === 0"
-                @click="fillMappingFromModels"
+                :title="t('admin.platforms.mapping.stripPrefixHint')"
+                data-testid="mapping-auto"
+                @click="fillMappingStripped"
               >
-                {{ t('admin.platforms.mapping.fromModels') }}
+                {{ t('admin.platforms.mapping.autoShort') }}
               </button>
               <button
                 type="button"
                 class="btn btn-secondary"
                 :disabled="parsedModels.length === 0"
-                :title="t('admin.platforms.mapping.stripPrefixHint')"
-                @click="fillMappingStripped"
+                :title="t('admin.platforms.mapping.fromModelsHint')"
+                @click="fillMappingFromModels"
               >
-                {{ t('admin.platforms.mapping.stripPrefix') }}
+                {{ t('admin.platforms.mapping.fromModels') }}
               </button>
               <button type="button" class="btn btn-secondary" @click="addMappingRow">
                 {{ t('admin.platforms.mapping.add') }}
@@ -460,7 +532,61 @@
       width="wide"
       @close="testDialogVisible = false"
     >
-      <div v-if="testSummary" class="space-y-3">
+      <!-- 后台任务：进度 -->
+      <div v-if="testJob" class="space-y-3">
+        <div class="flex items-center gap-3 text-sm text-gray-700 dark:text-dark-200">
+          <span>{{ t('admin.platforms.test.progress', { done: testJob.Done, total: testJob.Total }) }}</span>
+          <span class="text-xs text-gray-400 dark:text-dark-500">
+            {{ t('admin.platforms.test.summary', {
+              total: testJob.Total,
+              passed: testJob.Passed,
+              unavailable: testJob.Failed,
+              timedOut: testJob.TimedOut,
+              unstable: 0
+            }) }}
+          </span>
+        </div>
+        <div class="h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
+          <div
+            class="h-full rounded-full bg-primary-500 transition-all"
+            :style="{ width: (testJob.Total ? Math.round((testJob.Done / testJob.Total) * 100) : 0) + '%' }"
+          ></div>
+        </div>
+        <p v-if="testJob.Status === 'running'" class="text-xs text-gray-500 dark:text-dark-400">
+          {{ t('admin.platforms.test.runningHint') }}
+        </p>
+        <p v-if="testJob.Status === 'failed'" class="text-xs text-red-600 dark:text-red-400">
+          {{ testJob.Error || t('admin.platforms.test.jobFailed') }}
+        </p>
+        <div class="max-h-96 overflow-auto rounded-lg border border-gray-200 dark:border-dark-600">
+          <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-dark-700">
+            <thead class="bg-gray-50 dark:bg-dark-800">
+              <tr>
+                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('admin.platforms.test.model') }}</th>
+                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('admin.platforms.test.status') }}</th>
+                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('admin.platforms.test.latency') }}</th>
+                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('admin.platforms.test.detail') }}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
+              <tr v-for="item in jobResults" :key="item.model" :data-test-state="testState(item)">
+                <td class="px-3 py-2 font-mono text-xs text-gray-900 dark:text-white">{{ item.model }}</td>
+                <td class="px-3 py-2">
+                  <span class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium" :class="TEST_STATE_BADGE[testState(item)]">
+                    {{ t(TEST_STATE_LABEL[testState(item)]) }}
+                  </span>
+                </td>
+                <td class="whitespace-nowrap px-3 py-2 text-xs text-gray-600 dark:text-dark-300">{{ item.latency_ms }}ms</td>
+                <td class="px-3 py-2 text-xs text-gray-500 dark:text-dark-400">
+                  <span class="break-all" :title="item.error || undefined">{{ testDetail(item) }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div v-else-if="testSummary" class="space-y-3">
         <div class="text-sm text-gray-700 dark:text-dark-200">
           {{ t('admin.platforms.test.summary', {
             total: testSummary.total,
@@ -512,7 +638,17 @@
       <template #footer>
         <button class="btn btn-secondary" @click="testDialogVisible = false">{{ t('common.close') }}</button>
         <button
-          v-if="testUnavailable.length > 0"
+          v-if="testJob && testJob.Status === 'done' && testJob.Passed > 0"
+          class="btn btn-primary"
+          data-testid="platform-test-use-available"
+          :disabled="applyingAvailable"
+          :title="t('admin.platforms.test.useAvailableHint')"
+          @click="applyAvailableModels"
+        >
+          {{ applyingAvailable ? t('admin.platforms.test.usingAvailable') : t('admin.platforms.test.useAvailable') }}
+        </button>
+        <button
+          v-else-if="testUnavailable.length > 0"
           class="btn btn-primary"
           data-testid="platform-test-remove-unavailable"
           :disabled="removingUnavailable"
@@ -526,7 +662,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -695,13 +831,47 @@ const probeEnabledDefault = computed({
   }
 })
 
-/** 模型清单：多行文本 ⇄ 数组。 */
-const parsedModels = computed(() =>
-  modelsText.value
-    .split('\n')
-    .map(line => line.trim())
-    .filter(line => line && !line.startsWith('#'))
-)
+/** 模型清单：可视化列表编辑；modelsText 保留为字符串镜像给旧的映射填充逻辑用。 */
+const modelList = ref<string[]>([])
+const modelSearch = ref('')
+const selectedModels = ref<string[]>([])
+const newModelInput = ref('')
+
+const filteredModelList = computed(() => {
+  const q = modelSearch.value.trim().toLowerCase()
+  if (!q) return modelList.value
+  return modelList.value.filter((m) => m.toLowerCase().includes(q))
+})
+
+const parsedModels = computed(() => modelList.value)
+
+function syncModelsText() {
+  modelsText.value = modelList.value.join('\n')
+}
+
+function addModelFromInput() {
+  const val = newModelInput.value.trim().toLowerCase()
+  if (!val) return
+  if (!modelList.value.includes(val)) {
+    modelList.value.push(val)
+    syncModelsText()
+  }
+  newModelInput.value = ''
+}
+
+function selectAllFilteredModels() {
+  const set = new Set(selectedModels.value)
+  for (const m of filteredModelList.value) set.add(m)
+  selectedModels.value = [...set]
+}
+
+function removeSelectedModels() {
+  const drop = new Set(selectedModels.value)
+  if (drop.size === 0) return
+  modelList.value = modelList.value.filter((m) => !drop.has(m))
+  selectedModels.value = []
+  syncModelsText()
+}
 
 /** 逐行校验：返回该行的问题 key，无问题返回空串。 */
 function rowIssue(row: MappingRow): string {
@@ -852,7 +1022,8 @@ async function handleFetchModels() {
       fetchModelsError.value = t('admin.platforms.models.fetchEmpty')
       return
     }
-    modelsText.value = result.models.map((m) => m.trim().toLowerCase()).join('\n')
+    modelList.value = result.models.map((m) => m.trim().toLowerCase())
+    syncModelsText()
     fetchModelsNotice.value = t('admin.platforms.models.fetchSuccess', { count: result.models.length })
   } catch (error: any) {
     // 后端已把上游的 401/403/404 翻译成可操作的说明，这里直接展示。
@@ -877,7 +1048,11 @@ async function load() {
 function openCreate() {
   editing.value = false
   form.value = emptyForm()
-  modelsText.value = ''
+  modelList.value = []
+  modelSearch.value = ''
+  selectedModels.value = []
+  newModelInput.value = ''
+  syncModelsText()
   mappingRows.value = []
   pricingEntries.value = []
   fetchTempKey.value = ''
@@ -888,7 +1063,11 @@ function openCreate() {
 function openEdit(platform: CustomPlatform) {
   editing.value = true
   form.value = { ...platform }
-  modelsText.value = (platform.models ?? []).join('\n')
+  modelList.value = [...(platform.models ?? [])]
+  modelSearch.value = ''
+  selectedModels.value = []
+  newModelInput.value = ''
+  syncModelsText()
   mappingRows.value = Object.entries(platform.model_mapping ?? {})
     .map(([from, to]) => ({ id: nextRowID(), from, to }))
   pricingEntries.value = pricingFromAPI(platform.model_pricing)
@@ -1083,6 +1262,110 @@ type ModelTestResult = import('@/api/admin/platforms').ModelTestResult
 const testState = modelTestState
 
 /** 真正不可用的：只有上游明确拒绝这一类模型时才算，限流/报错/超时都不算。 */
+// —— 后台「测试上游全部模型」 ——
+
+const testJobId = ref('')
+const testJob = ref<import('@/api/admin/platforms').ModelTestJob | null>(null)
+const testJobPlatform = ref<CustomPlatform | null>(null)
+const applyingAvailable = ref(false)
+let testJobTimer: ReturnType<typeof setTimeout> | null = null
+
+/** 后台任务的结果统一走同一个弹窗：转成旧的 summary 形状，复用分类/展示逻辑。 */
+const jobResults = computed(() => testJob.value?.Results ?? [])
+
+async function handleTestAllModels(platform: CustomPlatform) {
+  testingPlatformId.value = platform.id
+  testJobPlatform.value = platform
+  testJob.value = null
+  testJobId.value = ''
+  try {
+    const started = await adminAPI.platforms.startTestAllModels(platform.id, { refresh: true })
+    testJobId.value = started.job_id
+    testDialogVisible.value = true
+    pollTestJob()
+  } catch (error: any) {
+    appStore.showError(
+      error?.response?.data?.message || error?.message || t('admin.platforms.test.failed')
+    )
+    testingPlatformId.value = ''
+  }
+}
+
+/** 每秒轮询一次；任务结束（done/failed）就停。 */
+function pollTestJob() {
+  if (testJobTimer) clearTimeout(testJobTimer)
+  testJobTimer = setTimeout(async () => {
+    if (!testJobId.value) return
+    try {
+      const job = await adminAPI.platforms.getTestJob(testJobId.value)
+      testJob.value = job
+      if (job.Status === 'running') {
+        pollTestJob()
+        return
+      }
+      testingPlatformId.value = ''
+      if (job.Status === 'failed') {
+        appStore.showError(job.Error || t('admin.platforms.test.jobFailed'))
+      } else if (job.Failed === 0 && job.TimedOut === 0) {
+        appStore.showSuccess(t('admin.platforms.test.allPassed', { count: job.Passed }))
+      } else {
+        appStore.showWarning(
+          t('admin.platforms.test.someFailed', {
+            passed: job.Passed,
+            unavailable: job.Failed,
+            timedOut: job.TimedOut,
+            unstable: 0
+          })
+        )
+      }
+    } catch {
+      // 单次轮询失败不终止：任务在后端继续，下一次轮询会拿到。
+      pollTestJob()
+    }
+  }, 1000)
+}
+
+/**
+ * 把「测试通过」的模型写进平台清单。
+ * 上游名进清单；客户端名用去前缀后的短名（vendor/model → model），
+ * 这样用户调用时不必记住前缀，映射也一并生成。
+ */
+async function applyAvailableModels() {
+  const platform = testJobPlatform.value
+  if (!platform) return
+  const passed = (testJob.value?.Results ?? []).filter((r) => r.ok).map((r) => r.model)
+  if (passed.length === 0) return
+  const mapping: Record<string, string> = {}
+  for (const upstream of passed) {
+    const short = stripVendorPrefix(upstream)
+    mapping[short] = upstream
+  }
+  applyingAvailable.value = true
+  try {
+    await adminAPI.platforms.update(platform.id, {
+      ...platform,
+      models: passed,
+      model_mapping: mapping,
+      default_test_model: stripVendorPrefix(passed[0])
+    })
+    appStore.showSuccess(t('admin.platforms.test.usedAvailable', { count: passed.length }))
+    await load()
+    await refreshCatalog()
+  } catch (error: any) {
+    appStore.showError(
+      error?.response?.data?.message || error?.message || t('admin.platforms.saveFailed')
+    )
+  } finally {
+    applyingAvailable.value = false
+  }
+}
+
+/** vendor/model → model；没有斜杠原样返回。 */
+function stripVendorPrefix(model: string): string {
+  const idx = model.lastIndexOf('/')
+  return idx >= 0 ? model.slice(idx + 1) : model
+}
+
 const testUnavailable = computed(() => (testSummary.value?.results ?? []).filter((r) => testState(r) === 'fail'))
 const testTimedOut = computed(() => (testSummary.value?.results ?? []).filter((r) => testState(r) === 'timeout'))
 const testUnstable = computed(() => (testSummary.value?.results ?? []).filter((r) => testState(r) === 'error'))
@@ -1171,4 +1454,9 @@ async function refreshCatalog() {
 }
 
 onMounted(load)
+
+// 关窗或离开页面时停掉轮询：任务在后端继续，重开结果弹窗会重新拉。
+onUnmounted(() => {
+  if (testJobTimer) clearTimeout(testJobTimer)
+})
 </script>
