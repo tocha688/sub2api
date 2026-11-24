@@ -5,6 +5,7 @@ package service
 // 无任何行为变更。
 
 import (
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"context"
 	"fmt"
 	"log/slog"
@@ -1088,7 +1089,10 @@ func (s *GatewayService) listSchedulableAccounts(ctx context.Context, groupID *i
 	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
 		accounts, err = s.accountRepo.ListSchedulableByPlatform(ctx, platform)
 	} else if groupID != nil {
-		accounts, err = s.accountRepo.ListSchedulableByGroupIDAndPlatform(ctx, *groupID, platform)
+		// 同网关池化：分组账号池覆盖与本分组平台同网关的全部平台
+		// （如 openai 分组可包含 nvidia/kimi 等 OpenAI 兼容平台的账号），
+		// 准入侧用 domain.SameGateway 做同样的判定。
+		accounts, err = s.accountRepo.ListSchedulableByGroupIDAndPlatforms(ctx, *groupID, domain.GatewayPlatformIDs(platform))
 		// 分组内无账号则返回空列表，由上层处理错误，不再回退到全平台查询
 	} else {
 		accounts, err = s.accountRepo.ListSchedulableUngroupedByPlatform(ctx, platform)

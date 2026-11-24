@@ -1547,7 +1547,16 @@ func (s *SchedulerSnapshotService) loadAccountsFromDB(ctx context.Context, bucke
 	if !s.isRunModeSimple() && bucket.GroupID > 0 {
 		groupID = &bucket.GroupID
 	}
-	platforms := []string{bucket.Platform}
+	// 同网关池化：与调度器保持同一口径，快照池覆盖同网关全部平台。
+	// bucket 平台排在首位：查询去重键与测试桩都按 platforms[0] 取 bucket 平台。
+	platforms := append([]string{bucket.Platform}, domain.GatewayPlatformIDs(bucket.Platform)...)
+	dedupPlatforms := platforms[:0]
+	for i, p := range platforms {
+		if i == 0 || p != bucket.Platform {
+			dedupPlatforms = append(dedupPlatforms, p)
+		}
+	}
+	platforms = dedupPlatforms
 	if useMixed {
 		platforms = append(platforms, PlatformAntigravity)
 	}

@@ -3,6 +3,7 @@
 package service
 
 import (
+	"slices"
 	"context"
 	"errors"
 	"sync"
@@ -57,7 +58,8 @@ func (r *batchAccountQueryRepo) ListSchedulableUngroupedByPlatforms(_ context.Co
 }
 
 func (r *batchAccountQueryRepo) ListModelAvailabilityCandidates(_ context.Context, groupID *int64, platforms []string, _ bool) ([]Account, error) {
-	key := batchAccountQueryKey{platform: platforms[0], mixed: len(platforms) > 1}
+	// 同网关池化后平台切片可能多于一个；mixed 仅指 antigravity 参与的混合查询形态。
+	key := batchAccountQueryKey{platform: platforms[0], mixed: slices.Contains(platforms, PlatformAntigravity)}
 	if groupID != nil {
 		key.groupID = *groupID
 	}

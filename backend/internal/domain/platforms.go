@@ -58,25 +58,84 @@ var platformIndex = func() map[string]int {
 	return index
 }()
 
-// Platforms 返回全部具体平台（副本），按展示顺序。
-func Platforms() []PlatformSpec {
+// customPlatformList / customPlatformLookup 是运行时自定义平台的数据源，
+// 由 service 层在启动时通过 SetCustomPlatformSource 注入。未注入时（含全部
+// 单元测试）为 nil，行为与只有内置平台时完全一致。
+//
+// 用函数注入而非直接持有切片，是为了让调用方每次都能拿到最新快照：
+// service 层的注册表持有 atomic.Value 缓存，设置变更后立即生效。
+var (
+	customPlatformList   func() []PlatformSpec
+	customPlatformLookup func(id string) (PlatformSpec, bool)
+)
+
+// SetCustomPlatformSource 注入运行时自定义平台数据源。传 nil 恢复为仅内置平台。
+// 只应在进程启动阶段调用一次；之后通过注入的函数读取，无需再调用本函数。
+func SetCustomPlatformSource(list func() []PlatformSpec, lookup func(string) (PlatformSpec, bool)) {
+	customPlatformList = list
+	customPlatformLookup = lookup
+}
+
+// BuiltinPlatforms 返回编译期登记的内置平台（不含运行时自定义平台）。
+// 平台管理页据此区分「内置只读」与「自定义可编辑」。
+func BuiltinPlatforms() []PlatformSpec {
 	out := make([]PlatformSpec, len(platformList))
 	copy(out, platformList)
 	return out
 }
 
-// LookupPlatform 返回具体平台的登记信息；composite 与未知值返回 false。
-func LookupPlatform(id string) (PlatformSpec, bool) {
-	i, ok := platformIndex[id]
-	if !ok {
-		return PlatformSpec{}, false
+// IsBuiltinPlatform 报告 id 是否为编译期登记的内置平台。
+func IsBuiltinPlatform(id string) bool {
+	_, ok := platformIndex[id]
+	return ok
+}
+
+// Platforms 返回全部具体平台（副本），按展示顺序：内置平台在前，自定义平台追加在后。
+func Platforms() []PlatformSpec {
+	out := make([]PlatformSpec, len(platformList))
+	copy(out, platformList)
+	if customPlatformList == nil {
+		return out
 	}
-	return platformList[i], true
+	extra := customPlatformList()
+	if len(extra) == 0 {
+		return out
+	}
+	// 跳过与内置平台重名的条目：内置登记优先，避免自定义配置遮蔽内置语义。
+	seen := make(map[string]struct{}, len(out)+len(extra))
+	for _, spec := range out {
+		seen[spec.ID] = struct{}{}
+	}
+	for _, spec := range extra {
+		if _, ok := seen[spec.ID]; ok {
+			continue
+		}
+		out = append(out, spec)
+	}
+	return out
+}
+
+// LookupPlatform 返回具体平台的登记信息；composite 与未知值返回 false。
+// 内置平台优先，未命中时查询运行时自定义平台。
+func LookupPlatform(id string) (PlatformSpec, bool) {
+	if i, ok := platformIndex[id]; ok {
+		return platformList[i], true
+	}
+	if customPlatformLookup != nil {
+		return customPlatformLookup(id)
+	}
+	return PlatformSpec{}, false
 }
 
 // IsConcretePlatform 报告 id 是否为已登记的具体平台（不含 composite）。
 func IsConcretePlatform(id string) bool {
-	_, ok := platformIndex[id]
+	if _, ok := platformIndex[id]; ok {
+		return true
+	}
+	if customPlatformLookup == nil {
+		return false
+	}
+	_, ok := customPlatformLookup(id)
 	return ok
 }
 
@@ -92,8 +151,9 @@ func ConcretePlatformIDs() []string {
 
 // PlatformIDsWhere 返回满足条件的具体平台标识，按展示顺序。
 func PlatformIDsWhere(match func(PlatformSpec) bool) []string {
-	out := make([]string, 0, len(platformList))
-	for _, spec := range platformList {
+	specs := Platforms()
+	out := make([]string, 0, len(specs))
+	for _, spec := range specs {
 		if match(spec) {
 			out = append(out, spec.ID)
 		}
@@ -108,15 +168,16 @@ var compositePrecedenceHead = []string{PlatformAnthropic, PlatformGemini, Platfo
 // 解析前逐平台查找定价 / 模型映射（先命中者生效）、拼接默认模型列表，以及调度快照
 // 遍历。沿用历史顺序 anthropic、gemini、openai，其余按展示顺序，新登记的平台追加在末尾。
 func CompositePrecedencePlatformIDs() []string {
-	out := make([]string, 0, len(platformList))
-	seen := make(map[string]struct{}, len(platformList))
+	specs := Platforms()
+	out := make([]string, 0, len(specs))
+	seen := make(map[string]struct{}, len(specs))
 	for _, id := range compositePrecedenceHead {
 		if IsConcretePlatform(id) {
 			out = append(out, id)
 			seen[id] = struct{}{}
 		}
 	}
-	for _, spec := range platformList {
+	for _, spec := range specs {
 		if _, ok := seen[spec.ID]; !ok {
 			out = append(out, spec.ID)
 		}
@@ -134,4 +195,51 @@ func UsesOpenAIGateway(id string) bool {
 func IsCNProviderPlatform(id string) bool {
 	spec, ok := LookupPlatform(id)
 	return ok && spec.CNProvider
+}
+
+// gatewayPoolingExcluded 列出虽与某平台同网关、但不参与「同网关池化」的平台。
+// TypeSafe 挂在 Anthropic 网关下，但走独立的 /v1/systemone 协议，
+// 与普通 Anthropic 账号不共享请求路径，拉进池子只会被准入过滤丢弃。
+var gatewayPoolingExcluded = map[string]struct{}{
+	PlatformTypeSafe: {},
+}
+
+// SameGateway 报告两个平台是否经同一网关族处理。
+// 用于「同网关池化」：分组的账号池与准入可以包含同网关的其它平台账号，
+// 例如 openai 分组里的 nvidia/kimi 账号（都是 OpenAI 兼容上游）。
+// 未登记的平台只与自身同网关。
+func SameGateway(a, b string) bool {
+	if a == b {
+		return true
+	}
+	if _, excluded := gatewayPoolingExcluded[a]; excluded {
+		return false
+	}
+	if _, excluded := gatewayPoolingExcluded[b]; excluded {
+		return false
+	}
+	specA, okA := LookupPlatform(a)
+	specB, okB := LookupPlatform(b)
+	if !okA || !okB {
+		return false
+	}
+	return specA.Gateway == specB.Gateway
+}
+
+// GatewayPlatformIDs 返回与指定平台同网关的全部具体平台（含自身），按展示顺序。
+// 未登记的平台返回仅含自身的列表。
+func GatewayPlatformIDs(platformID string) []string {
+	spec, ok := LookupPlatform(platformID)
+	if !ok {
+		return []string{platformID}
+	}
+	if _, excluded := gatewayPoolingExcluded[platformID]; excluded {
+		return []string{platformID}
+	}
+	return PlatformIDsWhere(func(s PlatformSpec) bool {
+		if _, excluded := gatewayPoolingExcluded[s.ID]; excluded {
+			return false
+		}
+		return s.Gateway == spec.Gateway
+	})
 }

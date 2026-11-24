@@ -21,6 +21,19 @@ type PlatformCatalog struct {
 type PlatformCatalogEntry struct {
 	domain.PlatformSpec
 	MultiProtocol *ProviderProfileInfo `json:"multi_protocol,omitempty"`
+	// AccountDefaults 是运行时自定义平台的账号默认值，前端选平台时据此预填表单。
+	// 内置平台没有该字段（沿用各自的内置逻辑）。
+	AccountDefaults *PlatformAccountDefaults `json:"account_defaults,omitempty"`
+}
+
+// PlatformAccountDefaults 是自定义平台下新建账号时继承的默认配置。
+type PlatformAccountDefaults struct {
+	Concurrency    int      `json:"concurrency,omitempty"`
+	Priority       *int     `json:"priority,omitempty"`
+	RateMultiplier *float64 `json:"rate_multiplier,omitempty"`
+	LoadFactor     *int     `json:"load_factor,omitempty"`
+	BaseRPM        int      `json:"base_rpm,omitempty"`
+	ProbeEnabled   *bool    `json:"probe_enabled,omitempty"`
 }
 
 // ProviderProfileInfo 是 ProviderProfile 的对外形状。
@@ -49,10 +62,17 @@ func BuildPlatformCatalog() PlatformCatalog {
 		CompositePrecedence: domain.CompositePrecedencePlatformIDs(),
 	}
 	for _, spec := range specs {
-		catalog.Platforms = append(catalog.Platforms, PlatformCatalogEntry{
+		entry := PlatformCatalogEntry{
 			PlatformSpec:  spec,
 			MultiProtocol: providerProfileInfo(LookupProviderProfile(spec.ID)),
-		})
+		}
+		// 自定义平台附带账号默认值；内置平台保持 nil。
+		if registry := currentCustomPlatformRegistry(); registry != nil {
+			if platform, ok := registry.Lookup(spec.ID); ok && platform != nil {
+				entry.AccountDefaults = platform.accountDefaults()
+			}
+		}
+		catalog.Platforms = append(catalog.Platforms, entry)
 	}
 	return catalog
 }

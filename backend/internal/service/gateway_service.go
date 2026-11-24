@@ -1507,7 +1507,8 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 	if platform != "" {
 		filtered := make([]Account, 0)
 		for _, acc := range accounts {
-			if acc.Platform == platform || mixedListingAccountAllowed(platform, &acc) {
+			// 同网关池化：同网关平台的账号一并纳入（模型清单随之合并）。
+			if domain.SameGateway(acc.Platform, platform) || mixedListingAccountAllowed(platform, &acc) {
 				filtered = append(filtered, acc)
 			}
 		}
@@ -1533,7 +1534,7 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 			// Accounts pulled in through mixed scheduling only contribute the
 			// models that belong to the listing platform (e.g. an antigravity
 			// account's claude-* mappings must not surface on a gemini group).
-			if platform != "" && acc.Platform != platform && !mixedListingModelAllowed(platform, model) {
+			if platform != "" && !domain.SameGateway(acc.Platform, platform) && !mixedListingModelAllowed(platform, model) {
 				continue
 			}
 			modelSet[model] = struct{}{}

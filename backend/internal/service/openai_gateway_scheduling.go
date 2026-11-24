@@ -401,7 +401,9 @@ func openAICompatibleAccountEligibilityFailureReasonBeforeProfit(ctx context.Con
 			return "account_model_not_owned"
 		}
 	}
-	if account.Platform != platform || !account.IsOpenAICompatible() {
+	// 同网关池化：账号平台与本分组平台共享网关即视为匹配（如 nvidia 账号
+	// 服务 openai 分组），转发仍按账号自身的平台 profile 取端点与凭据。
+	if !account.IsOpenAICompatible() || !domain.SameGateway(account.Platform, platform) {
 		return "platform_mismatch"
 	}
 	if !account.IsSchedulableForModelWithContext(ctx, requestedModel) {

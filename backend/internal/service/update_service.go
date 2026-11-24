@@ -65,6 +65,18 @@ type UpdateService struct {
 	githubClient   GitHubReleaseClient
 	currentVersion string
 	buildType      string // "source" for manual builds, "release" for CI builds
+	// updatesDisabled 关闭上游更新检查。自定义构建（带本分支功能）必须开启：
+	// 上游 release 是官方二进制，覆盖进来会丢掉分支功能；且容器内替换正在运行的
+	// 二进制在 Docker 部署下无效（重启即回退），只会造成服务中断。
+	updatesDisabled bool
+}
+
+// SetUpdatesDisabled 关闭/开启上游更新检查。启动装配阶段调用。
+func (s *UpdateService) SetUpdatesDisabled(disabled bool) {
+	if s == nil {
+		return
+	}
+	s.updatesDisabled = disabled
 }
 
 // NewUpdateService creates a new UpdateService
@@ -131,6 +143,16 @@ type GitHubAsset struct {
 
 // CheckUpdate checks for available updates
 func (s *UpdateService) CheckUpdate(ctx context.Context, force bool) (*UpdateInfo, error) {
+	// 自定义构建不跟随上游 release，见 updatesDisabled 的说明。
+	if s.updatesDisabled {
+		return &UpdateInfo{
+			CurrentVersion: s.currentVersion,
+			LatestVersion:  s.currentVersion,
+			HasUpdate:      false,
+			BuildType:      s.buildType,
+		}, nil
+	}
+
 	// Try cache first
 	if !force {
 		if cached, err := s.getFromCache(ctx); err == nil && cached != nil {
@@ -163,6 +185,11 @@ func (s *UpdateService) CheckUpdate(ctx context.Context, force bool) (*UpdateInf
 // PerformUpdate downloads and applies the update
 // Uses atomic file replacement pattern for safe in-place updates
 func (s *UpdateService) PerformUpdate(ctx context.Context) error {
+	// 自定义构建禁止在线替换二进制：会覆盖掉分支功能，且在容器内无效。
+	if s.updatesDisabled {
+		return ErrNoUpdateAvailable
+	}
+
 	info, err := s.CheckUpdate(ctx, true)
 	if err != nil {
 		return err

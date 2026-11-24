@@ -691,6 +691,9 @@ func (a *Account) resolveModelMapping(rawMapping map[string]any) map[string]stri
 		if a.Platform == domain.PlatformGrok {
 			return xai.DefaultModelMapping()
 		}
+		if mapping := a.customPlatformDefaultModelMapping(); mapping != nil {
+			return mapping
+		}
 		// Bedrock 默认映射由 forwardBedrock 统一处理（需配合 region prefix 调整）
 		return nil
 	}
@@ -704,6 +707,9 @@ func (a *Account) resolveModelMapping(rawMapping map[string]any) map[string]stri
 		}
 		if a.Platform == domain.PlatformGrok {
 			return xai.DefaultModelMapping()
+		}
+		if mapping := a.customPlatformDefaultModelMapping(); mapping != nil {
+			return mapping
 		}
 		return nil
 	}
@@ -732,7 +738,24 @@ func (a *Account) resolveModelMapping(rawMapping map[string]any) map[string]stri
 	if a.Platform == domain.PlatformGrok {
 		return xai.DefaultModelMapping()
 	}
+	if mapping := a.customPlatformDefaultModelMapping(); mapping != nil {
+		return mapping
+	}
 	return nil
+}
+
+// customPlatformDefaultModelMapping 返回运行时自定义平台的默认模型映射。
+// 平台配置了模型清单或显式映射时，账号无需自己写 model_mapping 即可继承；
+// 非自定义平台或未配置模型时返回 nil（表示不限制模型）。
+func (a *Account) customPlatformDefaultModelMapping() map[string]string {
+	if a == nil {
+		return nil
+	}
+	registry := currentCustomPlatformRegistry()
+	if registry == nil {
+		return nil
+	}
+	return registry.DefaultModelMapping(a.Platform)
 }
 
 func mapPtr(m map[string]any) uintptr {

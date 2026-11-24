@@ -1489,6 +1489,11 @@ func defaultCodexModelIDsForPlatform(platform string) []string {
 }
 
 func defaultModelIDsForPlatform(platform string) []string {
+	// 运行时自定义平台：直接采用平台配置里声明的模型清单，优先于内置分支。
+	// 未配置模型的平台落到下方 default 分支（Claude 默认列表），与内置聚合平台一致。
+	if ids := service.CustomPlatformDefaultModelIDs(platform); len(ids) > 0 {
+		return ids
+	}
 	switch platform {
 	case service.PlatformOpenAI:
 		return openai.DefaultModelIDs()

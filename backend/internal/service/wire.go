@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"strings"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -43,9 +44,17 @@ func ProvidePricingService(cfg *config.Config, remoteClient PricingRemoteClient)
 	return svc, nil
 }
 
-// ProvideUpdateService creates UpdateService with BuildInfo
+// ProvideUpdateService creates UpdateService with BuildInfo.
+//
+// 版本号带自定义后缀（如 0.2.23-platform）表示这是本分支的定制构建：它包含
+// 上游 release 没有的功能，且通常以容器方式部署——在线替换二进制既会丢掉
+// 分支功能，也在容器重启后失效。这类构建直接关闭上游更新检查。
 func ProvideUpdateService(cache UpdateCache, githubClient GitHubReleaseClient, buildInfo BuildInfo) *UpdateService {
-	return NewUpdateService(cache, githubClient, buildInfo.Version, buildInfo.BuildType)
+	svc := NewUpdateService(cache, githubClient, buildInfo.Version, buildInfo.BuildType)
+	if strings.Contains(buildInfo.Version, "-") {
+		svc.SetUpdatesDisabled(true)
+	}
+	return svc
 }
 
 // ProvideEmailQueueService creates EmailQueueService with default worker count
@@ -827,6 +836,22 @@ func ProvideSettingService(scopedKeys ScopedAdminKeyRepository, settingRepo Sett
 	return svc
 }
 
+// ProvideCustomPlatformRegistry 构造并初始化自定义平台注册表。
+//
+// 必须在 SettingService 之后构造：注册表从 settings 表读取平台配置，并在
+// 启动时把 domain 层的平台清单接到运行时数据源上，使 LookupPlatform /
+// UsesOpenAIGateway / AllowedQuotaPlatforms 等派生函数立即包含自定义平台。
+func ProvideCustomPlatformRegistry(settingRepo SettingRepository) *CustomPlatformRegistry {
+	registry := NewCustomPlatformRegistry(settingRepo)
+	if err := registry.Load(context.Background()); err != nil {
+		// 启动期加载失败不应阻断服务：按「无自定义平台」运行，平台管理页保存后
+		// 会重新加载并立即生效。
+		logger.LegacyPrintf("service.custom_platform", "Warning: load custom platforms failed: %v", err)
+	}
+	InitCustomPlatforms(registry)
+	return registry
+}
+
 // ProvideBillingCacheService wires BillingCacheService with its RPM dependencies.
 func ProvideBillingCacheService(
 	cache BillingCache,
@@ -924,6 +949,7 @@ var ProviderSet = wire.NewSet(
 	ProvideOllamaCloudUsageService,
 	ProvideOpenCodeGoUsageService,
 	ProvideSettingService,
+	ProvideCustomPlatformRegistry,
 	NewDataManagementService,
 	ProvideBackupService,
 	ProvideOpsSystemLogSink,

@@ -479,6 +479,10 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 }
 
 func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccountInput) (*Account, error) {
+	// 平台层默认值：自定义平台可以在平台配置里统一指定并发/优先级/倍率/负载/
+	// RPM/探测开关，账号创建时只填名字 + key 即可。账号上显式填写的值优先。
+	applyCustomPlatformDefaults(input)
+
 	accountExtra, err := normalizeOpenAILongContextBillingExtra(input.Platform, input.Extra)
 	if err != nil {
 		return nil, err
@@ -516,6 +520,13 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 		if err := s.checkMixedChannelRisk(ctx, 0, input.Platform, groupIDs); err != nil {
 			return nil, err
 		}
+	}
+	// 自动默认组（{平台}-default）是某平台专属的落点，只接受该平台自己的账号。
+	// 同网关池化放开了「账号可挂同网关的任意分组」，但默认组被别的平台账号混入
+	// 是配置错误（通常是脚本传错 group_id），会让「每平台一个默认池」的语义失效。
+	// 手工建的归集分组不受此限制。
+	if err := s.rejectForeignAccountsInDefaultGroups(ctx, input.Platform, groupIDs); err != nil {
+		return nil, err
 	}
 
 	// 校验并规范化请求头覆写配置（header 名小写化、格式检查）

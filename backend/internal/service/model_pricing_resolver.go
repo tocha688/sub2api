@@ -9,11 +9,23 @@ import (
 
 // PricingSource 定价来源标识
 const (
+	// PricingSourcePlatform 是运行时自定义平台配置的模型定价。
+	// 优先级低于分组与渠道（两者都未定价时才生效），高于模型目录与回退表。
+	PricingSourcePlatform = "platform"
 	PricingSourceGroup    = "group"
 	PricingSourceChannel  = "channel"
 	PricingSourceLiteLLM  = "litellm"
 	PricingSourceFallback = "fallback"
 )
+
+// IsExplicitPricingSource 报告该来源是否来自管理员显式配置的定价卡
+// （平台 / 分组 / 渠道）。这类定价卡在计费路径上按「显式价」处理：
+// 不做模型目录的族匹配推断，媒体/按次计价也走配置值。
+func IsExplicitPricingSource(source string) bool {
+	return source == PricingSourcePlatform ||
+		source == PricingSourceGroup ||
+		source == PricingSourceChannel
+}
 
 // ResolvedPricing 统一定价解析结果
 type ResolvedPricing struct {
@@ -64,6 +76,9 @@ type PricingInput struct {
 	Model   string
 	GroupID *int64 // nil 表示不检查渠道
 	Group   *Group
+	// Platform 覆盖平台层定价查找所用的平台。为空时取 Group.Platform。
+	// composite 分组必须显式传入已解析的目标平台，否则跳过平台层定价。
+	Platform string
 }
 
 // Resolve 解析模型定价。
@@ -80,6 +95,19 @@ func (r *ModelPricingResolver) Resolve(ctx context.Context, input PricingInput) 
 			groupPricing = &stripped
 		}
 		resolved := r.resolveConfiguredPricing(groupPricing, input.Model, PricingSourceGroup)
+		resolved.longContextPricingEnabled = longContextPricingEnabled
+		return resolved
+	}
+
+	// 平台层定价：分组未覆盖该模型时生效。平台定价是「管理员显式配置」，
+	// 与分组定价同等对待——同样剥离 token 区间（长上下文阶梯仍由模型目录提供）。
+	if platformPricing := r.matchPlatformPricing(input); platformPricing != nil {
+		if platformPricing.BillingMode == "" || platformPricing.BillingMode == BillingModeToken {
+			stripped := platformPricing.Clone()
+			stripped.Intervals = nil
+			platformPricing = &stripped
+		}
+		resolved := r.resolveConfiguredPricing(platformPricing, input.Model, PricingSourcePlatform)
 		resolved.longContextPricingEnabled = longContextPricingEnabled
 		return resolved
 	}
@@ -142,6 +170,37 @@ func (r *ModelPricingResolver) resolveConfiguredPricing(config *ChannelModelPric
 	resolved.SupportsCacheBreakdown = resolved.BasePricing != nil && resolved.BasePricing.SupportsCacheBreakdown
 	r.applyTokenOverrides(config, resolved)
 	return resolved
+}
+
+// matchPlatformPricing 查找运行时自定义平台为该模型配置的定价。
+//
+// 平台取自 input.Platform（优先，供 composite 分组按已解析目标平台计价）或
+// input.Group.Platform。composite 分组没有单一平台，只有在 ctx 中解析出目标
+// 平台时才走平台定价——这与渠道定价对 composite 的处理方式一致。
+func (r *ModelPricingResolver) matchPlatformPricing(input PricingInput) *ChannelModelPricing {
+	platform := strings.TrimSpace(input.Platform)
+	if platform == "" && input.Group != nil {
+		platform = input.Group.Platform
+	}
+	return matchPlatformModelPricing(platform, input.Model)
+}
+
+// matchPlatformModelPricing 按平台 ID 查找运行时自定义平台的模型定价。
+// composite 与空平台不参与平台层定价。
+func matchPlatformModelPricing(platform, model string) *ChannelModelPricing {
+	platform = strings.TrimSpace(platform)
+	if platform == "" || platform == PlatformComposite {
+		return nil
+	}
+	registry := currentCustomPlatformRegistry()
+	if registry == nil {
+		return nil
+	}
+	custom, ok := registry.Lookup(platform)
+	if !ok || custom == nil {
+		return nil
+	}
+	return custom.ModelPricingFor(model)
 }
 
 func matchGroupModelPricing(group *Group, model string) *ChannelModelPricing {
@@ -402,4 +461,15 @@ func (r *ModelPricingResolver) GetRequestTierPriceByContext(resolved *ResolvedPr
 		return *iv.PerRequestPrice
 	}
 	return 0
+}
+
+// MatchGroupModelPricingForPreview 导出分组定价匹配，供管理端定价预览使用。
+func MatchGroupModelPricingForPreview(group *Group, model string) *ChannelModelPricing {
+	return matchGroupModelPricing(group, model)
+}
+
+// isGroupOrPlatformPricingSource 报告该来源是否属于「分组或平台」定价卡。
+// 媒体（图片/视频/按次）计费里，这两类走同一条按张结算分支；渠道卡有独立分支。
+func isGroupOrPlatformPricingSource(source string) bool {
+	return source == PricingSourceGroup || source == PricingSourcePlatform
 }

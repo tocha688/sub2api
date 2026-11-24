@@ -2148,9 +2148,11 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 				Concurrency:           item.Concurrency,
 				Priority:              item.Priority,
 				RateMultiplier:        item.RateMultiplier,
+				LoadFactor:            item.LoadFactor,
 				GroupIDs:              item.GroupIDs,
 				ExpiresAt:             item.ExpiresAt,
 				AutoPauseOnExpired:    item.AutoPauseOnExpired,
+				ProbeEnabled:          item.ProbeEnabled,
 				SkipMixedChannelCheck: skipCheck,
 			})
 			if err != nil {
@@ -2299,6 +2301,86 @@ func (h *AccountHandler) BatchUpdateCredentials(c *gin.Context) {
 			"account_id": u.ID,
 			"success":    true,
 		})
+	}
+
+	response.Success(c, gin.H{
+		"success":     success,
+		"failed":      failed,
+		"success_ids": successIDs,
+		"failed_ids":  failedIDs,
+		"results":     results,
+	})
+}
+
+// BatchReplaceAPIKeysRequest 是逐账号替换 API Key 的请求。
+//
+// 与 batch-update-credentials（所有账号写同一个值）不同，这里每个账号拿到
+// 自己的 key，用于 key 轮换或从外部清单批量同步。
+type BatchReplaceAPIKeysRequest struct {
+	Items []struct {
+		AccountID int64  `json:"account_id" binding:"required"`
+		APIKey    string `json:"api_key" binding:"required"`
+	} `json:"items" binding:"required,min=1,dive"`
+}
+
+// BatchReplaceAPIKeys 按账号逐个替换 credentials.api_key，保留账号上其余凭据。
+// POST /api/v1/admin/accounts/batch-replace-api-keys
+func (h *AccountHandler) BatchReplaceAPIKeys(c *gin.Context) {
+	var req BatchReplaceAPIKeysRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	ctx := c.Request.Context()
+
+	// 阶段一：校验并构造每个账号的新凭据。任一账号不存在或不是 API Key 类型
+	// 就整体拒绝——批量替换 key 一旦部分生效，调用方很难判断哪些已经换过。
+	type pendingUpdate struct {
+		ID          int64
+		Credentials map[string]any
+	}
+	updates := make([]pendingUpdate, 0, len(req.Items))
+	for _, item := range req.Items {
+		key := strings.TrimSpace(item.APIKey)
+		if key == "" {
+			response.BadRequest(c, fmt.Sprintf("account %d: api_key is empty", item.AccountID))
+			return
+		}
+		account, err := h.adminService.GetAccount(ctx, item.AccountID)
+		if err != nil {
+			response.Error(c, 404, fmt.Sprintf("Account %d not found", item.AccountID))
+			return
+		}
+		if account.Type != service.AccountTypeAPIKey && account.Type != service.AccountTypeUpstream {
+			response.BadRequest(c, fmt.Sprintf(
+				"account %d has type %q; only apikey/upstream accounts carry an api_key",
+				item.AccountID, account.Type))
+			return
+		}
+		credentials := make(map[string]any, len(account.Credentials)+1)
+		for k, v := range account.Credentials {
+			credentials[k] = v
+		}
+		credentials["api_key"] = key
+		updates = append(updates, pendingUpdate{ID: item.AccountID, Credentials: credentials})
+	}
+
+	// 阶段二：逐个写入，返回逐账号明细。
+	success := 0
+	failed := 0
+	successIDs := make([]int64, 0, len(updates))
+	failedIDs := make([]int64, 0, len(updates))
+	results := make([]gin.H, 0, len(updates))
+	for _, u := range updates {
+		if _, err := h.adminService.UpdateAccount(ctx, u.ID, &service.UpdateAccountInput{Credentials: u.Credentials}); err != nil {
+			failed++
+			failedIDs = append(failedIDs, u.ID)
+			results = append(results, gin.H{"account_id": u.ID, "success": false, "error": err.Error()})
+			continue
+		}
+		success++
+		successIDs = append(successIDs, u.ID)
+		results = append(results, gin.H{"account_id": u.ID, "success": true})
 	}
 
 	response.Success(c, gin.H{

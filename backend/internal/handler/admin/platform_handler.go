@@ -1,0 +1,523 @@
+package admin
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/Wei-Shaw/sub2api/internal/domain"
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
+	"github.com/Wei-Shaw/sub2api/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+// PlatformHandler 提供运行时自定义平台的增删改查，以及平台清单下发。
+//
+// 平台配置存 settings 表（key = custom_platforms），由 CustomPlatformRegistry
+// 缓存。内置平台只读：编辑/删除内置平台一律拒绝，避免破坏编译期登记的语义。
+type PlatformHandler struct {
+	registry       *service.CustomPlatformRegistry
+	adminService   service.AdminService
+	billingService *service.BillingService
+	channelService *service.ChannelService
+}
+
+// SetPricingDeps 注入定价预览所需的服务（延迟装配，避免改动 wire 签名）。
+func (h *PlatformHandler) SetPricingDeps(billing *service.BillingService, channel *service.ChannelService) {
+	h.billingService = billing
+	h.channelService = channel
+}
+
+// NewPlatformHandler 创建平台管理 handler。
+func NewPlatformHandler(registry *service.CustomPlatformRegistry, adminService service.AdminService) *PlatformHandler {
+	return &PlatformHandler{registry: registry, adminService: adminService}
+}
+
+// SetAdminService 补充注入（用于测试与延迟装配）。
+func (h *PlatformHandler) SetAdminService(adminService service.AdminService) {
+	h.adminService = adminService
+}
+
+// platformResponse 是对外暴露的平台条目：内置平台与自定义平台形态统一。
+type platformResponse struct {
+	service.CustomPlatform
+	Builtin bool `json:"builtin"`
+	// AccountCount 仅自定义平台有值，用于前端提示删除风险。
+	AccountCount int64 `json:"account_count,omitempty"`
+}
+
+// List 列出全部平台（内置 + 自定义）。
+// GET /api/v1/admin/platforms
+func (h *PlatformHandler) List(c *gin.Context) {
+	ctx := c.Request.Context()
+	out := make([]platformResponse, 0, 16)
+
+	// 内置平台：只暴露只读视图，模型清单留空（由代码维护）。
+	for _, spec := range domain.BuiltinPlatforms() {
+		out = append(out, platformResponse{
+			CustomPlatform: service.CustomPlatform{
+				ID:          spec.ID,
+				DisplayName: spec.DisplayName,
+				Gateway:     string(spec.Gateway),
+				Enabled:     true,
+			},
+			Builtin: true,
+		})
+	}
+	// 自定义平台：附带账号引用数，便于前端提示。
+	for _, p := range h.registry.ListAll() {
+		count := h.countAccounts(ctx, p.ID)
+		out = append(out, platformResponse{
+			CustomPlatform: *p,
+			Builtin:        false,
+			AccountCount:   count,
+		})
+	}
+	response.Success(c, out)
+}
+
+// Create 新建自定义平台。
+// POST /api/v1/admin/platforms
+func (h *PlatformHandler) Create(c *gin.Context) {
+	var req service.CustomPlatform
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	if err := h.registry.Upsert(c.Request.Context(), &req, true); err != nil {
+		response.ErrorFrom(c, infraerrors.BadRequest("CUSTOM_PLATFORM_INVALID", err.Error()))
+		return
+	}
+	// 自动创建 {platform}-default 分组：账号创建时按名字自动绑定该分组
+	// （admin_account.go 的默认分组逻辑），缺了它新账号会变成无分组、不可调度。
+	// 失败不阻断平台创建——管理员仍可手工建组，这里只记录。
+	defaultGroupID, groupErr := h.ensureDefaultGroup(c.Request.Context(), req.ID, req.DisplayName)
+	h.reloadCatalogCache()
+	response.Success(c, gin.H{
+		"platform":            req,
+		"default_group_id":    defaultGroupID,
+		"default_group_error": errorString(groupErr),
+	})
+}
+
+// ensureDefaultGroup 确保自定义平台存在 {platform}-default 分组。
+// 已存在则直接返回其 ID；不存在则创建（倍率 1、无额度限制、不限模型）。
+func (h *PlatformHandler) ensureDefaultGroup(ctx context.Context, platformID, displayName string) (int64, error) {
+	if h.adminService == nil {
+		return 0, nil
+	}
+	name := platformID + "-default"
+	existing, err := h.adminService.GetAllGroupsByPlatform(ctx, platformID)
+	if err == nil {
+		for _, group := range existing {
+			if group.Name == name {
+				return group.ID, nil
+			}
+		}
+	}
+	rateMultiplier := 1.0
+	created, createErr := h.adminService.CreateGroup(ctx, &service.CreateGroupInput{
+		Name: name,
+		// 描述会原样显示在用户的 Key 创建下拉里，必须是面向用户的文案。
+		Description:    fmt.Sprintf("使用 %s 的账号池", displayName),
+		Platform:       platformID,
+		RateMultiplier: rateMultiplier,
+	})
+	if createErr != nil {
+		return 0, createErr
+	}
+	return created.ID, nil
+}
+
+func errorString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// Update 编辑自定义平台。内置平台不可编辑。
+// PUT /api/v1/admin/platforms/:id
+func (h *PlatformHandler) Update(c *gin.Context) {
+	id := strings.TrimSpace(c.Param("id"))
+	if id == "" {
+		response.BadRequest(c, "platform id is required")
+		return
+	}
+	if domain.IsBuiltinPlatform(id) {
+		response.ErrorFrom(c, infraerrors.BadRequest(
+			"CUSTOM_PLATFORM_BUILTIN_READONLY",
+			"built-in platforms cannot be edited",
+		))
+		return
+	}
+	var req service.CustomPlatform
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	// 路径参数是权威 ID，请求体里的 ID 只用于校验，避免改 ID 造成孤儿账号。
+	if req.ID != "" && req.ID != id {
+		response.ErrorFrom(c, infraerrors.BadRequest(
+			"CUSTOM_PLATFORM_ID_IMMUTABLE",
+			"platform id cannot be changed",
+		))
+		return
+	}
+	req.ID = id
+	if err := h.registry.Upsert(c.Request.Context(), &req, false); err != nil {
+		response.ErrorFrom(c, infraerrors.BadRequest("CUSTOM_PLATFORM_INVALID", err.Error()))
+		return
+	}
+	h.reloadCatalogCache()
+	response.Success(c, req)
+}
+
+// Delete 删除自定义平台。存在账号引用时拒绝，避免留下无法解析的孤儿账号。
+// DELETE /api/v1/admin/platforms/:id
+func (h *PlatformHandler) Delete(c *gin.Context) {
+	id := strings.TrimSpace(c.Param("id"))
+	if id == "" {
+		response.BadRequest(c, "platform id is required")
+		return
+	}
+	if domain.IsBuiltinPlatform(id) {
+		response.ErrorFrom(c, infraerrors.BadRequest(
+			"CUSTOM_PLATFORM_BUILTIN_READONLY",
+			"built-in platforms cannot be deleted",
+		))
+		return
+	}
+	if count := h.countAccounts(c.Request.Context(), id); count > 0 {
+		c.JSON(http.StatusConflict, gin.H{
+			"error":   "CUSTOM_PLATFORM_IN_USE",
+			"message": fmt.Sprintf("platform %q still has %d account(s); delete or migrate them first", id, count),
+			"count":   count,
+		})
+		return
+	}
+	if err := h.registry.Delete(c.Request.Context(), id); err != nil {
+		response.ErrorFrom(c, infraerrors.BadRequest("CUSTOM_PLATFORM_DELETE_FAILED", err.Error()))
+		return
+	}
+	h.removeDefaultGroup(c.Request.Context(), id)
+	h.reloadCatalogCache()
+	response.Success(c, gin.H{"id": id})
+}
+
+// removeDefaultGroup 平台删除后，顺带清掉它自动创建的 {platform}-default 分组：
+// 平台都没了，这个分组只会变成用户建 Key 下拉里的「僵尸分组」。
+//
+// 只在分组还叫这个名字、还属于这个平台时才处理，并且只删「空的」（没有用户 Key
+// 引用，DeleteGroupIfEmpty）。删不掉不算失败——平台已经删成功，不该因此报错。
+func (h *PlatformHandler) removeDefaultGroup(ctx context.Context, platformID string) {
+	if h.adminService == nil {
+		return
+	}
+	name := platformID + "-default"
+	groups, err := h.adminService.GetAllGroupsByPlatform(ctx, platformID)
+	if err != nil {
+		return
+	}
+	for _, group := range groups {
+		if group.Name != name || group.Platform != platformID {
+			continue
+		}
+		if err := h.adminService.DeleteGroupIfEmpty(ctx, group.ID); err != nil {
+			slog.Warn("platform default group left in place after platform delete",
+				"platform", platformID, "group_id", group.ID, "error", err)
+		}
+	}
+}
+
+// Catalog 下发完整平台清单，供前端启动时注入。
+// GET /api/v1/admin/platforms/catalog
+//
+// 与 /platforms 的区别：这里返回前端渲染所需的 PlatformSpec + 多协议 profile，
+// 不含账号引用数等管理字段。
+func (h *PlatformHandler) Catalog(c *gin.Context) {
+	response.Success(c, service.BuildPlatformCatalog())
+}
+
+// countAccounts 统计某平台下的账号数量。
+// 复用 ListAccounts 的 total（pageSize=1，只取总数），避免为一次删除校验
+// 在 AccountRepository 接口上新增方法、波及全部测试 stub。
+func (h *PlatformHandler) countAccounts(ctx context.Context, platform string) int64 {
+	if h.adminService == nil {
+		return 0
+	}
+	_, total, err := h.adminService.ListAccounts(ctx, 1, 1, platform, "", "", "", 0, "", "id", "desc")
+	if err != nil {
+		// 统计失败时按「有引用」处理，宁可拒绝删除也不留孤儿账号。
+		return 1
+	}
+	return total
+}
+
+// reloadCatalogCache 在平台配置变更后刷新平台清单缓存。
+//
+// 目前前端每次进入平台管理页或启动时都会重新拉取 catalog，因此这里只需确保
+// 后端的 domain 层数据源已指向最新快照——registry 在 Upsert/Delete 内部已
+// 完成快照替换，domain 通过注入的函数读取，天然即时生效。
+func (h *PlatformHandler) reloadCatalogCache() {
+	// registry 的快照替换已生效；此钩子保留给未来的额外缓存层（如 HTTP 缓存）。
+}
+
+// pricingLayer 是定价预览里某一层的配置情况。
+type pricingLayer struct {
+	Source      string   `json:"source"`
+	Configured  bool     `json:"configured"`
+	Input       *float64 `json:"input,omitempty"`
+	Output      *float64 `json:"output,omitempty"`
+	CacheRead   *float64 `json:"cache_read,omitempty"`
+	BillingMode string   `json:"billing_mode,omitempty"`
+}
+
+// PricingPreview 返回某模型在每一层的定价配置与最终生效来源。
+// GET /api/v1/admin/platforms/:id/pricing-preview?model=xxx&group_id=yyy
+//
+// 用于回答「这个模型到底按哪一层计价」。层顺序与计费链一致：
+// 平台 → 分组 → 渠道 → 模型目录(LiteLLM/Fallback)。
+func (h *PlatformHandler) PricingPreview(c *gin.Context) {
+	platformID := strings.TrimSpace(c.Param("id"))
+	model := strings.TrimSpace(c.Query("model"))
+	if platformID == "" || model == "" {
+		response.BadRequest(c, "platform id and model are required")
+		return
+	}
+	ctx := c.Request.Context()
+
+	layers := make([]pricingLayer, 0, 4)
+	effective := ""
+
+	// 1. 平台层
+	if custom, ok := h.registry.Lookup(platformID); ok && custom != nil {
+		if entry := custom.ModelPricingFor(model); entry != nil {
+			layers = append(layers, pricingLayerFrom(entry, "platform"))
+			effective = "platform"
+		} else {
+			layers = append(layers, pricingLayer{Source: "platform", Configured: false})
+		}
+	}
+
+	// 2. 分组层（可选，需 group_id）
+	var group *service.Group
+	if raw := strings.TrimSpace(c.Query("group_id")); raw != "" {
+		if groupID, err := strconv.ParseInt(raw, 10, 64); err == nil && h.adminService != nil {
+			if loaded, getErr := h.adminService.GetGroup(ctx, groupID); getErr == nil {
+				group = loaded
+			}
+		}
+	}
+	if group != nil {
+		if entry := service.MatchGroupModelPricingForPreview(group, model); entry != nil {
+			layers = append(layers, pricingLayerFrom(entry, "group"))
+			if effective == "" {
+				effective = "group"
+			}
+		} else {
+			layers = append(layers, pricingLayer{Source: "group", Configured: false})
+		}
+	}
+
+	// 3. 渠道层（可选，需 group_id）
+	if group != nil && h.channelService != nil {
+		if entry := h.channelService.GetChannelModelPricing(ctx, group.ID, model); entry != nil {
+			layers = append(layers, pricingLayerFrom(entry, "channel"))
+			if effective == "" {
+				effective = "channel"
+			}
+		} else {
+			layers = append(layers, pricingLayer{Source: "channel", Configured: false})
+		}
+	}
+
+	// 4. 模型目录（LiteLLM / 内置回退）
+	if h.billingService != nil {
+		if pricing, err := h.billingService.GetModelPricing(model); err == nil && pricing != nil {
+			layer := pricingLayer{
+				Source:     "litellm",
+				Configured: true,
+				Input:      floatPtr(pricing.InputPricePerToken),
+				Output:     floatPtr(pricing.OutputPricePerToken),
+				CacheRead:  floatPtr(pricing.CacheReadPricePerToken),
+			}
+			layers = append(layers, layer)
+			if effective == "" {
+				effective = "litellm"
+			}
+		} else {
+			layers = append(layers, pricingLayer{Source: "litellm", Configured: false})
+		}
+	}
+
+	response.Success(c, gin.H{
+		"platform":  platformID,
+		"model":     model,
+		"layers":    layers,
+		"effective": effective,
+	})
+}
+
+func pricingLayerFrom(entry *service.ChannelModelPricing, source string) pricingLayer {
+	layer := pricingLayer{
+		Source:      source,
+		Configured:  true,
+		BillingMode: string(entry.BillingMode),
+		Input:       entry.InputPrice,
+		Output:      entry.OutputPrice,
+		CacheRead:   entry.CacheReadPrice,
+	}
+	return layer
+}
+
+func floatPtr(v float64) *float64 { return &v }
+
+// TestModelsRequest 是批量模型连通性测试请求。
+type TestModelsRequest struct {
+	// Models 为空时使用平台配置的模型清单。
+	Models []string `json:"models"`
+	// APIKey 是用于测试的 key；为空时取该平台下第一个可用账号的 key。
+	APIKey string `json:"api_key"`
+}
+
+// TestModels 逐个测试平台下的模型是否可用。
+// POST /api/v1/admin/platforms/:id/test-models
+//
+// 只发最小请求（max_tokens=1）判断连通性，不解析回复内容。
+func (h *PlatformHandler) TestModels(c *gin.Context) {
+	id := strings.TrimSpace(c.Param("id"))
+	if id == "" {
+		response.BadRequest(c, "platform id is required")
+		return
+	}
+	var req TestModelsRequest
+	_ = c.ShouldBindJSON(&req)
+
+	platform, ok := h.registry.Lookup(id)
+	if !ok || platform == nil {
+		response.ErrorFrom(c, infraerrors.BadRequest("CUSTOM_PLATFORM_NOT_FOUND", "platform not found"))
+		return
+	}
+
+	models := req.Models
+	if len(models) == 0 {
+		models = platform.DefaultModelIDs()
+	}
+	if len(models) == 0 {
+		response.BadRequest(c, "no models to test; configure the platform model list or pass models explicitly")
+		return
+	}
+
+	apiKey := strings.TrimSpace(req.APIKey)
+	if apiKey == "" {
+		// 复用平台下已有账号的 key，省去用户每次手动粘贴。
+		resolved, err := h.firstAPIKeyForPlatform(c.Request.Context(), id)
+		if err != nil {
+			response.ErrorFrom(c, infraerrors.BadRequest(
+				"CUSTOM_PLATFORM_NO_TEST_KEY",
+				"no usable account key found for this platform; pass api_key explicitly",
+			))
+			return
+		}
+		apiKey = resolved
+	}
+
+	tester := service.NewPlatformModelTester()
+	results := tester.TestModels(c.Request.Context(), platform.BaseURL, apiKey, models)
+
+	passed, timedOut := 0, 0
+	for _, r := range results {
+		if r.OK {
+			passed++
+		}
+		if r.TimedOut {
+			timedOut++
+		}
+	}
+	response.Success(c, gin.H{
+		"total":     len(results),
+		"passed":    passed,
+		"failed":    len(results) - passed,
+		"timed_out": timedOut,
+		"results":   results,
+	})
+}
+
+// firstAPIKeyForPlatform 取该平台下第一个 API Key 账号的 key，供测试使用。
+func (h *PlatformHandler) firstAPIKeyForPlatform(ctx context.Context, platformID string) (string, error) {
+	if h.adminService == nil {
+		return "", fmt.Errorf("admin service not configured")
+	}
+	accounts, _, err := h.adminService.ListAccounts(ctx, 1, 20, platformID, "", "", "", 0, "", "id", "asc")
+	if err != nil {
+		return "", err
+	}
+	for i := range accounts {
+		key := strings.TrimSpace(accounts[i].GetCredential("api_key"))
+		if key != "" {
+			return key, nil
+		}
+	}
+	return "", fmt.Errorf("no api key account")
+}
+
+// FetchUpstreamModels 从平台上游拉取模型清单。
+// POST /api/v1/admin/platforms/:id/fetch-models
+//
+// 直接请求上游 /v1/models，返回模型 ID 列表；不写入配置，由前端确认后保存。
+func (h *PlatformHandler) FetchUpstreamModels(c *gin.Context) {
+	id := strings.TrimSpace(c.Param("id"))
+
+	var req struct {
+		APIKey  string `json:"api_key"`
+		BaseURL string `json:"base_url"`
+	}
+	_ = c.ShouldBindJSON(&req)
+
+	// 平台尚未保存时（新建流程）也能拉取：只要请求里带了 base_url 就直接用，
+	// 不要求平台已存在。否则「新建平台 → 不知道有哪些模型 → 想拉取」这条最常见
+	// 的路径会在第一步就卡在 platform not found。
+	var platform *service.CustomPlatform
+	if id != "" {
+		if found, ok := h.registry.Lookup(id); ok {
+			platform = found
+		}
+	}
+	baseURL := strings.TrimSpace(req.BaseURL)
+	if baseURL == "" && platform != nil {
+		baseURL = platform.BaseURL
+	}
+	if baseURL == "" {
+		response.BadRequest(c, "base url is required to fetch models from an unsaved platform")
+		return
+	}
+	// 优先用请求里显式带来的 key（新建流程的临时 key），其次才回退到该平台
+	// 已有账号的 key。回退失败不直接报错：很多上游的 /v1/models 是公开的，
+	// 没有 key 也能拉，先试再说。
+	apiKey := strings.TrimSpace(req.APIKey)
+	if apiKey == "" && platform != nil {
+		if resolved, err := h.firstAPIKeyForPlatform(c.Request.Context(), id); err == nil {
+			apiKey = resolved
+		}
+	}
+
+	models, err := service.FetchUpstreamModelIDs(c.Request.Context(), baseURL, apiKey)
+	if err != nil {
+		msg := err.Error()
+		// 上游要求鉴权 / 地址不对时，换成用户能据此行动的说明。
+		if strings.Contains(msg, "HTTP 401") || strings.Contains(msg, "HTTP 403") {
+			msg = "上游要求登录才能查询模型列表，请填写一个该平台的 Key 后重试"
+		} else if strings.Contains(msg, "HTTP 404") {
+			msg = "这个地址下没有模型列表，请确认 Base URL 是否正确（一般以 /v1 结尾）"
+		}
+		response.ErrorFrom(c, infraerrors.New(http.StatusBadGateway, "CUSTOM_PLATFORM_FETCH_MODELS_FAILED", msg))
+		return
+	}
+	response.Success(c, gin.H{"models": models, "count": len(models)})
+}

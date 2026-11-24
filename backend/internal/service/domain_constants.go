@@ -127,9 +127,14 @@ func IsMultiProtocolAPIKeyProvider(platform string) bool {
 	return LookupProviderProfile(platform) != nil
 }
 
-// AllowedQuotaPlatforms 是允许设置 user × platform quota 的平台列表：全部已登记的
-// 具体平台（domain/platforms.go），ent/schema/user_platform_quota.go 的校验同源。
-var AllowedQuotaPlatforms = domain.ConcretePlatformIDs()
+// AllowedQuotaPlatforms 返回允许设置 user × platform quota 的平台列表：全部已登记的
+// 具体平台（domain/platforms.go，含运行时自定义平台）。
+//
+// 之所以是函数而非包级变量：自定义平台可在运行时增删，init 期求值的快照会漏掉
+// 后续登记的平台。调用方每次取用都会拿到当前清单。
+func AllowedQuotaPlatforms() []string {
+	return domain.ConcretePlatformIDs()
+}
 
 // AllowedSchedulingThresholdPlatforms 是允许设置账号自动停调阈值的平台列表。
 // openai/anthropic/grok 有原生用量窗口；kimi/zhipu/minimax 的 Coding Plan 同样暴露
@@ -148,7 +153,7 @@ var AllowedSchedulingThresholdPlatforms = []string{
 
 // IsAllowedQuotaPlatform 报告 s 是否为合法的 quota platform 标识。
 func IsAllowedQuotaPlatform(s string) bool {
-	for _, p := range AllowedQuotaPlatforms {
+	for _, p := range AllowedQuotaPlatforms() {
 		if p == s {
 			return true
 		}

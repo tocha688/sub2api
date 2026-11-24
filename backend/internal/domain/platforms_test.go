@@ -72,3 +72,29 @@ func TestPlatformsReturnsCopy(t *testing.T) {
 	platforms[0].ID = "mutated"
 	require.Equal(t, PlatformAnthropic, Platforms()[0].ID)
 }
+
+func TestSameGateway(t *testing.T) {
+	require.True(t, SameGateway(PlatformOpenAI, PlatformOpenAI))
+	require.True(t, SameGateway(PlatformOpenAI, PlatformKimi), "国产 OpenAI 兼容平台与 openai 同网关")
+	require.True(t, SameGateway(PlatformAnthropic, PlatformAnthropic))
+	require.False(t, SameGateway(PlatformOpenAI, PlatformAnthropic), "跨网关不匹配")
+	require.False(t, SameGateway(PlatformOpenAI, PlatformComposite))
+	require.False(t, SameGateway(PlatformOpenAI, "unregistered"), "未登记平台只与自身匹配")
+	require.True(t, SameGateway("unregistered", "unregistered"))
+}
+
+func TestGatewayPlatformIDs(t *testing.T) {
+	ids := GatewayPlatformIDs(PlatformOpenAI)
+	require.Contains(t, ids, PlatformOpenAI)
+	require.Contains(t, ids, PlatformKimi)
+	require.NotContains(t, ids, PlatformAnthropic)
+	require.NotContains(t, ids, PlatformComposite)
+
+	require.Equal(t, []string{"no-such"}, GatewayPlatformIDs("no-such"))
+}
+
+func TestSameGatewayPoolingExclusions(t *testing.T) {
+	require.False(t, SameGateway(PlatformAnthropic, PlatformTypeSafe),
+		"TypeSafe 虽挂 anthropic 网关但走 systemone 协议，不参与池化")
+	require.NotContains(t, GatewayPlatformIDs(PlatformAnthropic), PlatformTypeSafe)
+}

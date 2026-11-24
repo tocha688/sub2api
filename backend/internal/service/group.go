@@ -412,6 +412,10 @@ func validProfitControlRatio(v float64) bool {
 // handler 的入参预校验必须与 CreateGroup 落库时用同一个归一化结果，否则
 // 「省略 platform + 启用利润控制」会被 handler 以「平台不支持」400 掉，
 // 而该分组本会被建成受支持的 anthropic 分组。
+//
+// 注意：不要改成「空值报错」。Group.Platform 在调度、定价、协议分派等约 135
+// 处被读取，空值会让分组完全无法调度（PlatformIn("") 匹配不到任何账号）。
+// 归一化成 anthropic 是既有约定，改动会波及存量调用方。
 func NormalizeGroupPlatform(platform string) string {
 	if platform == "" {
 		return PlatformAnthropic

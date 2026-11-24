@@ -239,6 +239,12 @@ func (s *ModelPlazaService) fillDisplayPricing(ctx context.Context, m *PlazaMode
 		if groupPricing.BillingMode == BillingModeImage || groupPricing.BillingMode == BillingModePerRequest {
 			return
 		}
+	} else if platformPricing := matchPlatformModelPricing(m.Platform, m.Name); platformPricing != nil {
+		// 分组未定价时，平台层定价才是实收价——展示必须与计费同源。
+		m.Pricing = platformPricing
+		if platformPricing.BillingMode == BillingModeImage || platformPricing.BillingMode == BillingModePerRequest {
+			return
+		}
 	}
 	if s.billingService != nil && s.resolver != nil {
 		sched, err := s.billingService.ResolveContextPricingSchedule(ctx, s.resolver, ContextPricingScheduleInput{

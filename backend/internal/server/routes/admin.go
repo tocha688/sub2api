@@ -45,6 +45,9 @@ func RegisterAdminRoutes(
 		// 分组管理
 		registerGroupRoutes(admin, h)
 
+		// 平台管理（运行时自定义平台）
+		registerPlatformRoutes(admin, h)
+
 		// 账号管理
 		registerAccountRoutes(admin, h, stepUpAuth)
 
@@ -328,6 +331,20 @@ func registerUserManagementRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	}
 }
 
+func registerPlatformRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	platforms := admin.Group("/platforms")
+	{
+		platforms.GET("", h.Admin.Platform.List)
+		platforms.GET("/catalog", h.Admin.Platform.Catalog)
+		platforms.POST("", h.Admin.Platform.Create)
+		platforms.PUT("/:id", h.Admin.Platform.Update)
+		platforms.DELETE("/:id", h.Admin.Platform.Delete)
+		platforms.GET("/:id/pricing-preview", h.Admin.Platform.PricingPreview)
+		platforms.POST("/:id/test-models", h.Admin.Platform.TestModels)
+		platforms.POST("/:id/fetch-models", h.Admin.Platform.FetchUpstreamModels)
+	}
+}
+
 func registerGroupRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	groups := admin.Group("/groups")
 	groups.Use(h.Admin.Group.ScopedAdminKeyGroupModels)
@@ -421,6 +438,7 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		accounts.GET("/data", gin.HandlerFunc(stepUpAuth), h.Admin.Account.ExportData)
 		accounts.POST("/data", h.Admin.Account.ImportData)
 		accounts.POST("/batch-update-credentials", h.Admin.Account.BatchUpdateCredentials)
+		accounts.POST("/batch-replace-api-keys", h.Admin.Account.BatchReplaceAPIKeys)
 		accounts.POST("/batch-refresh-tier", h.Admin.Account.BatchRefreshTier)
 		accounts.POST("/bulk-update", h.Admin.Account.BulkUpdate)
 		accounts.POST("/batch-delete", h.Admin.Account.BatchDelete)

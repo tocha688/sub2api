@@ -81,6 +81,16 @@ func (r *groupRecordingAccountRepo) ListSchedulableByGroupIDAndPlatform(ctx cont
 	return r.mockAccountRepoForPlatform.ListSchedulableByGroupIDAndPlatform(ctx, groupID, platform)
 }
 
+// 同网关池化后调度器改用复数形式查询；记录 bucket 平台（切片首位）。
+func (r *groupRecordingAccountRepo) ListSchedulableByGroupIDAndPlatforms(ctx context.Context, groupID int64, platforms []string) ([]Account, error) {
+	if len(platforms) == 0 {
+		return nil, nil
+	}
+	r.groupIDs = append(r.groupIDs, groupID)
+	r.platforms = append(r.platforms, platforms[0])
+	return r.mockAccountRepoForPlatform.ListSchedulableByGroupIDAndPlatform(ctx, groupID, platforms[0])
+}
+
 func newSingleAntigravityProbeTestService(accounts ...Account) (*GatewayService, *groupRecordingAccountRepo) {
 	repo := &groupRecordingAccountRepo{mockAccountRepoForPlatform: &mockAccountRepoForPlatform{accounts: accounts}}
 	return &GatewayService{accountRepo: repo}, repo

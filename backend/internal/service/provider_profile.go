@@ -1,6 +1,11 @@
 package service
 
-import "strings"
+import (
+	"strings"
+	"sync/atomic"
+
+	"github.com/Wei-Shaw/sub2api/internal/domain"
+)
 
 // ProviderEndpoints 是多协议 API Key 供应商在某个接入模式下的官方默认端点与
 // 内置分流规则。账号凭证里的 base_url / api_base_urls / protocol_rules 仍优先于这里。
@@ -223,9 +228,37 @@ var providerProfiles = map[string]*ProviderProfile{
 	},
 }
 
+// customPlatformRegistryRef 是运行时自定义平台注册表的进程级引用，由
+// InitCustomPlatforms 在启动阶段注入。为 nil 时（含全部单元测试）所有查询
+// 退化为「只有内置平台」，行为与未启用该功能时一致。
+var customPlatformRegistryRef atomic.Pointer[CustomPlatformRegistry]
+
+// InitCustomPlatforms 注入自定义平台注册表，并把 domain 层的平台清单接到同一
+// 数据源上。应在服务启动阶段调用一次；重复调用会替换引用（测试用）。
+func InitCustomPlatforms(registry *CustomPlatformRegistry) {
+	customPlatformRegistryRef.Store(registry)
+	if registry == nil {
+		domain.SetCustomPlatformSource(nil, nil)
+		return
+	}
+	domain.SetCustomPlatformSource(registry.PlatformSpecs, registry.LookupPlatformSpec)
+}
+
+// currentCustomPlatformRegistry 返回当前注入的注册表；未注入时为 nil。
+func currentCustomPlatformRegistry() *CustomPlatformRegistry {
+	return customPlatformRegistryRef.Load()
+}
+
 // LookupProviderProfile 返回 platform 对应的多协议供应商 profile；非此类平台返回 nil。
+// 内置供应商优先，未命中时查询运行时自定义平台。
 func LookupProviderProfile(platform string) *ProviderProfile {
-	return providerProfiles[platform]
+	if p := providerProfiles[platform]; p != nil {
+		return p
+	}
+	if registry := currentCustomPlatformRegistry(); registry != nil {
+		return registry.ProviderProfile(platform)
+	}
+	return nil
 }
 
 func (a *Account) providerProfile() *ProviderProfile {

@@ -71,7 +71,7 @@ func TestGetDefaultPlatformQuotas_ReturnsAllowedPlatforms(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	// 必须包含全部允许 platform key（补齐契约）
-	for _, platform := range AllowedQuotaPlatforms {
+	for _, platform := range AllowedQuotaPlatforms() {
 		if _, ok := got[platform]; !ok {
 			t.Errorf("missing platform key: %q", platform)
 		}
@@ -172,7 +172,7 @@ func TestSystemPlatformQuotas_WriteReadRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 平台补齐契约：无论写了几个 platform，读回必须含全部允许平台
-	for _, p := range AllowedQuotaPlatforms {
+	for _, p := range AllowedQuotaPlatforms() {
 		if _, ok := got[p]; !ok {
 			t.Errorf("allowed-platform contract violated: missing platform %q", p)
 		}
@@ -216,13 +216,13 @@ func TestSystemPlatformQuotas_EmptyMapClearsAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 全部允许平台 key 仍然存在（补齐契约）
-	for _, p := range AllowedQuotaPlatforms {
+	for _, p := range AllowedQuotaPlatforms() {
 		if _, ok := got[p]; !ok {
 			t.Errorf("allowed-platform contract violated after empty write: missing %q", p)
 		}
 	}
 	// 所有字段 nil（全部已清空）
-	for _, p := range AllowedQuotaPlatforms {
+	for _, p := range AllowedQuotaPlatforms() {
 		pq := got[p]
 		if pq == nil {
 			continue

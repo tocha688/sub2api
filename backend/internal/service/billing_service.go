@@ -263,7 +263,13 @@ func reasoningEffortBillingMultiplier(effort string, multipliers map[string]floa
 }
 
 func resolvedChannelTimeMultiplier(resolved *ResolvedPricing, at time.Time) float64 {
-	if resolved == nil || resolved.Source != PricingSourceChannel || resolved.channelPricing == nil {
+	// 分时倍率只对能携带 TimePricing 的定价卡生效：渠道卡与平台卡。
+	// 分组定价在写入时就拒绝 TimePricing（normalizeGroupModelPricing），
+	// 因此分组卡即使 channelPricing 非 nil 也不应乘分时倍率。
+	if resolved == nil || resolved.channelPricing == nil {
+		return 1
+	}
+	if resolved.Source != PricingSourceChannel && resolved.Source != PricingSourcePlatform {
 		return 1
 	}
 	return resolved.channelPricing.TimePricing.MultiplierAt(at)

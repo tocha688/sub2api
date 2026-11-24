@@ -683,6 +683,12 @@ func validatePricingEntries(pricing []ChannelModelPricing) error {
 	if err := validateNoConflictingModels(pricing); err != nil {
 		return err
 	}
+	return validatePricingEntryContents(pricing)
+}
+
+// validatePricingEntryContents 只校验每条定价自身（区间、计费模式、倍率、分时），
+// 不涉及模型模式之间的冲突。模式冲突规则不同的调用方（如平台定价）自己校验后调用它。
+func validatePricingEntryContents(pricing []ChannelModelPricing) error {
 	if err := validatePricingIntervals(pricing); err != nil {
 		return err
 	}
