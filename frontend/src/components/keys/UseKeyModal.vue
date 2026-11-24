@@ -267,6 +267,7 @@
 </template>
 
 <script setup lang="ts">
+import { platformDisplayName, platformUsesGateway } from '@/constants/platformCatalog'
 import { ref, computed, h, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { saveAs } from 'file-saver'
@@ -370,7 +371,9 @@ const defaultClientTab = computed(() => {
     case 'typesafe':
       return 'systemone'
     default:
-      return 'claude'
+      // 走 OpenAI 网关的自定义平台（OpenAI 兼容上游）默认展示 Codex 接入，
+      // 其余未知平台沿用 Claude 指引。
+      return platformUsesGateway(props.platform, 'openai') ? 'codex' : 'claude'
   }
 })
 
@@ -512,6 +515,14 @@ const clientTabs = computed((): TabConfig[] => {
         { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon }
       ]
     default:
+      // OpenAI 网关的自定义平台：Codex 排第一（与 openai 平台的展示一致）。
+      if (platformUsesGateway(props.platform, 'openai')) {
+        return [
+          { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
+          { id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon },
+          { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon }
+        ]
+      }
       return [
         { id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon },
         { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
@@ -1339,7 +1350,7 @@ function generateRoutedCodexFiles(
     cline: 'Cline',
     composite: 'Composite'
   }
-  const label = labels[platform]
+  const label = labels[platform] ?? platformDisplayName(platform)
   const envContent = isWindows
     ? `$env:SUB2API_API_KEY="${apiKey}"`
     : `export SUB2API_API_KEY="${apiKey}"`

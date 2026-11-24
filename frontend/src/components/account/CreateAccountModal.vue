@@ -1195,6 +1195,7 @@
             required
             class="input font-mono"
             placeholder="sk-..."
+            data-testid="upstream-api-key-input"
           />
           <p class="input-hint">{{ t('admin.accounts.upstream.apiKeyHint') }}</p>
         </div>
@@ -1552,14 +1553,18 @@
         />
         <div>
           <label class="input-label">{{ t('admin.accounts.apiKeyRequired') }}</label>
-          <input
+          <textarea
             v-model="apiKeyValue"
-            type="password"
+            rows="3"
             required
             class="input font-mono"
             :placeholder="apiKeyValuePlaceholder"
-          />
-          <p v-if="apiKeyHint" class="input-hint">{{ apiKeyHint }}</p>
+            data-testid="api-key-input"
+          ></textarea>
+          <p v-if="parsedApiKeyCount > 1" class="mt-1 text-xs text-blue-600 dark:text-blue-400">
+            {{ t('admin.accounts.oauth.batchCreateAccounts', { count: parsedApiKeyCount }) }}
+          </p>
+          <p v-else-if="apiKeyHint" class="input-hint">{{ apiKeyHint }}</p>
         </div>
 
         <!-- 上游倍率自动探测：全部 API-key 平台可用（所在区块已限定 apikey 类型） -->
@@ -4225,7 +4230,7 @@ import {
   type OpenCodeAccountMode,
   type OpenCodeGoProtocolRule
 } from '@/components/account/credentialsBuilder'
-import { listPlatforms } from '@/constants/platformCatalog'
+import { getPlatformSpec, listPlatforms } from '@/constants/platformCatalog'
 import {
   formatDateTimeLocalInput,
   getBrowserTimeZone,
@@ -4340,6 +4345,23 @@ const apiKeyValuePlaceholder = computed(() => {
       return isMultiProtocolPlatform.value ? 'sk-...' : 'sk-ant-...'
   }
 })
+
+/**
+ * 多行输入的 key 数量。大于 1 时走批量创建（一次请求建多个账号）。
+ * 每行一个 key，空行与首尾空白忽略；客户端不做去重（与 RT/SSO 批量一致，
+ * 由用户自行负责）。
+ */
+const parsedApiKeyCount = computed(
+  () => apiKeyValue.value.split('\n').map((key) => key.trim()).filter((key) => key).length
+)
+
+/** 解析后的 key 列表，供批量创建使用。 */
+const parsedApiKeys = computed(() =>
+  apiKeyValue.value
+    .split('\n')
+    .map((key) => key.trim())
+    .filter((key) => key)
+)
 
 interface Props {
   show: boolean
@@ -4567,6 +4589,32 @@ function selectGenericMultiProtocolPlatform(platform: string) {
   apiKeyBaseUrl.value = defaultCNBaseUrl(platform, accountMode.value, apiProtocol.value)
   resetAdaptiveBaseUrls(platform, accountMode.value)
   openCodeGoProtocolRules.value = cloneOpenCodeGoProtocolRules(defaultProviderProtocolRules(platform, accountMode.value))
+  applyCustomPlatformAccountDefaults(platform)
+}
+
+/**
+ * 把平台配置的账号默认值带进表单，让「只填名字 + key」即可创建。
+ *
+ * 这些值只是表单初始值：用户仍可在表单里改，改了就以表单为准。后端在创建时
+ * 也会做同样的填充（applyCustomPlatformDefaults），两处规则一致，前端带值只是
+ * 为了让用户在提交前看到实际会生效的配置。
+ */
+function applyCustomPlatformAccountDefaults(platform: string) {
+  const spec = getPlatformSpec(platform)
+  const defaults = (spec as any)?.account_defaults
+  if (!defaults) return
+  if (typeof defaults.concurrency === 'number' && defaults.concurrency > 0) {
+    form.concurrency = defaults.concurrency
+  }
+  if (typeof defaults.priority === 'number' && defaults.priority >= 0) {
+    form.priority = defaults.priority
+  }
+  if (typeof defaults.rate_multiplier === 'number' && defaults.rate_multiplier >= 0) {
+    form.rate_multiplier = defaults.rate_multiplier
+  }
+  if (typeof defaults.load_factor === 'number' && defaults.load_factor >= 0) {
+    form.load_factor = defaults.load_factor
+  }
 }
 // 账号类型 / 协议变更时同步默认 base url。
 watch(openCodeAccountMode, (mode, previousMode) => {
@@ -6259,6 +6307,13 @@ const handleSubmit = async () => {
   form.credentials = credentials
   const extra = buildAnthropicExtra(buildOpenAIExtra())
 
+  // 多行粘贴：一次请求批量创建。单 key 保持原有单条路径，行为与提示不变。
+  const keys = parsedApiKeys.value
+  if (keys.length > 1) {
+    await handleBatchApiKeyCreate(keys, credentials, extra)
+    return
+  }
+
   await doCreateAccount({
     ...form,
     group_ids: form.group_ids,
@@ -6266,6 +6321,67 @@ const handleSubmit = async () => {
     upstream_billing_probe_enabled: upstreamBillingAutoProbeEnabled.value,
     auto_pause_on_expired: autoPauseOnExpired.value
   })
+}
+
+/**
+ * 批量创建 API Key 账号。
+ *
+ * 复用表单里已构建好的 credentials 作为模板，仅替换 api_key；其余字段（base_url、
+ * account_mode、api_protocol、model_mapping、请求头覆写等）对所有账号一致。
+ * 名称按 `名称 #序号` 递增，与现有 RT/SSO 批量约定一致。
+ *
+ * 走 /admin/accounts/batch 单次请求：后端逐条失败隔离并返回明细，前端不再
+ * for 循环调用单条接口（避免 N 次幂等写入与 N 次列表刷新）。
+ */
+const handleBatchApiKeyCreate = async (
+  keys: string[],
+  credentialsTemplate: Record<string, unknown>,
+  extra?: Record<string, unknown>
+) => {
+  submitting.value = true
+  try {
+    const baseName = form.name.trim()
+    const payloads: CreateAccountRequest[] = keys.map((key, index) => ({
+      ...form,
+      name: keys.length > 1 ? `${baseName} #${index + 1}` : baseName,
+      credentials: { ...credentialsTemplate, api_key: key },
+      group_ids: form.group_ids,
+      extra: withUpstreamRequestIdHeader(extra),
+      upstream_billing_probe_enabled: upstreamBillingAutoProbeEnabled.value,
+      auto_pause_on_expired: autoPauseOnExpired.value
+    }))
+
+    const result = await adminAPI.accounts.batchCreate(payloads)
+    const failures = result.results.filter((item) => !item.success)
+
+    if (failures.length === 0) {
+      appStore.showSuccess(t('admin.accounts.oauth.batchSuccess', { count: result.success }))
+      emit('created')
+      handleClose()
+      return
+    }
+
+    // 部分失败：保留弹窗展示逐条错误，便于用户修正后重试。
+    const details = failures
+      .map((item) => `${item.name || '-'}: ${item.error || 'unknown error'}`)
+      .join('\n')
+    if (result.success > 0) {
+      appStore.showWarning(
+        t('admin.accounts.oauth.batchPartialSuccess', { success: result.success, failed: result.failed })
+      )
+      oauth.error.value = details
+      emit('created')
+    } else {
+      oauth.error.value = details
+      appStore.showError(t('admin.accounts.oauth.batchFailed'))
+    }
+  } catch (error: any) {
+    appStore.showError(
+      error?.response?.data?.message || error?.message || t('admin.accounts.oauth.batchFailed')
+    )
+  } finally {
+    submitting.value = false
+  }
 }
 
 const goBackToBasicInfo = () => {

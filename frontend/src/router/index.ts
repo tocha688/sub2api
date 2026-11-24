@@ -537,6 +537,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/platforms',
+    name: 'AdminPlatforms',
+    component: () => import('@/views/admin/PlatformsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Platform Management',
+      titleKey: 'admin.platforms.title',
+      descriptionKey: 'admin.platforms.description'
+    }
+  },
+  {
     path: '/admin/accounts',
     name: 'AdminAccounts',
     component: () => import('@/views/admin/AccountsView.vue'),

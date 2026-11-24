@@ -6,6 +6,8 @@ import i18n, { initI18n } from './i18n'
 import { useAppStore } from '@/stores/app'
 import { updateFavicon } from '@/utils/branding'
 import { isIOSDevice } from '@/utils/device'
+import { adminAPI } from '@/api/admin'
+import { setPlatformCatalog } from '@/constants/platformCatalog'
 import './style.css'
 
 function initIOSViewportZoomFix() {
@@ -30,6 +32,25 @@ function initThemeClass() {
   document.documentElement.classList.toggle('dark', shouldUseDark)
 }
 
+/**
+ * 拉取运行时平台清单并注入。
+ *
+ * 平台清单原本编译进前端（platformCatalog.builtin.json），自定义平台只存在于后端，
+ * 因此已登录时需要在启动阶段拉一次。失败时保持内置清单——平台是增强能力，
+ * 拉取失败不应阻断应用启动。
+ *
+ * 只有存在本地 token 时才请求，避免未登录访问管理端接口产生 401 噪音。
+ */
+async function loadPlatformCatalog() {
+  if (!localStorage.getItem('auth_token')) return
+  try {
+    const catalog = await adminAPI.platforms.getCatalog()
+    setPlatformCatalog(catalog)
+  } catch {
+    // 保持内置清单。
+  }
+}
+
 async function bootstrap() {
   // Apply theme class globally before app mount to keep all routes consistent.
   initThemeClass()
@@ -51,6 +72,10 @@ async function bootstrap() {
   updateFavicon(appStore.siteLogo)
 
   await initI18n()
+
+  // 注入运行时平台清单（自定义平台）。必须在路由挂载前完成，否则首屏渲染
+  // 账号/分组页时会用到内置清单，导致新平台短暂缺失。
+  await loadPlatformCatalog()
 
   app.use(router)
   app.use(i18n)

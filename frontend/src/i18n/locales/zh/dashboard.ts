@@ -116,6 +116,7 @@ export default {
     nameLabel: '名称',
     namePlaceholder: '我的 API 密钥',
     groupLabel: '分组',
+    platformLabel: '平台',
     providerLabel: '厂商',
     providers: {
       anthropic: 'Anthropic',
@@ -127,7 +128,7 @@ export default {
       anthropic: '选择 Anthropic / Claude 的可用分组',
       openai: '选择 OpenAI / GPT 的可用分组',
       domestic: '包含 DeepSeek、Kimi、智谱 GLM、MiniMax',
-      other: '包含 Gemini、Grok、Antigravity、OpenCode 和混合分组'
+      other: '包含 Gemini、Grok、Antigravity、OpenCode、混合分组以及自定义平台'
     },
     selectGroup: '选择分组',
     statusLabel: '状态',

@@ -176,7 +176,7 @@ async function submitApiKeyAccount(
     await selectButtonByText(wrapper, 'API Key')
   }
   await wrapper.get('form#create-account-form input[type="text"]').setValue(`${platform} account`)
-  await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
+  await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('test-api-key')
   if (enableLongContextBilling) {
     await wrapper.get('[data-testid="openai-long-context-billing-toggle"]').trigger('click')
   }
@@ -224,7 +224,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await selectButtonByText(wrapper, 'OpenAI')
     await selectButtonByText(wrapper, 'API Key')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('filtered passthrough')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('synthetic-key')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('synthetic-key')
     await wrapper.get('[data-testid="create-openai-passthrough-toggle"]').trigger('click')
     await wrapper.get('[data-testid="create-openai-passthrough-model-filter"]').setValue(true)
     wrapper.getComponent(ModelWhitelistSelectorStub).vm.$emit('update:modelValue', ['qwen3.8-max'])
@@ -245,7 +245,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await selectButtonByText(wrapper, 'OpenAI')
     await selectButtonByText(wrapper, 'API Key')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('expiry account')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('test-api-key')
     const input = wrapper.get<HTMLInputElement>('input[type="datetime-local"]')
 
     for (const [label, expected] of [
@@ -270,7 +270,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await selectButtonByText(wrapper, 'OpenAI')
     await selectButtonByText(wrapper, 'API Key')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('custom expiry account')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('test-api-key')
     await selectButtonByText(wrapper, 'payment.oneMonth')
     await wrapper.get('input[type="datetime-local"]').setValue('2030-04-15T09:20')
 
@@ -327,7 +327,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await selectButtonByText(wrapper, 'OpenAI')
     await selectButtonByText(wrapper, 'API Key')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('openai account')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('test-api-key')
     await wrapper.get('[data-testid="upstream-request-id-header"]').setValue('  X-Oneapi-Request-Id  ')
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
@@ -348,7 +348,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await selectButtonByText(wrapper, 'OpenAI')
     await selectButtonByText(wrapper, 'API Key')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('openai account')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('test-api-key')
     await wrapper.get('[data-testid="openai-images-url-to-b64-json-toggle"]').trigger('click')
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
@@ -366,7 +366,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await selectButtonByText(wrapper, 'OpenAI')
     await selectButtonByText(wrapper, 'API Key')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('openai account')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('test-api-key')
     await wrapper.get('[data-testid="openai-image-size-tier-1K"]').setValue(false)
     await wrapper.get('[data-testid="openai-image-size-tier-2K"]').setValue(false)
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
@@ -381,7 +381,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await selectButtonByText(wrapper, 'OpenAI')
     await selectButtonByText(wrapper, 'API Key')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('OpenCode account')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('test-api-key')
     await wrapper.get('[data-testid="model-whitelist-selector"]').trigger('click')
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
@@ -394,7 +394,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     const wrapper = mountModal()
     await selectButtonByText(wrapper, 'OpenAI')
     await selectButtonByText(wrapper, 'API Key')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('test-api-key')
     await wrapper.get('[data-testid="model-whitelist-selector"]').trigger('click')
     await flushPromises()
 
@@ -408,7 +408,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await selectButtonByText(wrapper, 'OpenAI')
     await selectButtonByText(wrapper, 'API Key')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('Mapped account')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('test-api-key')
     await selectButtonByText(wrapper, 'admin.accounts.modelMapping')
     await selectButtonByText(wrapper, 'admin.accounts.addMapping')
     await wrapper.get('input[placeholder="admin.accounts.requestModel"]').setValue('public-glm')
@@ -431,7 +431,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await selectButtonByText(wrapper, 'OpenAI')
     await selectButtonByText(wrapper, 'API Key')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('OpenCode account')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('test-api-key')
     await wrapper.get('[data-testid="model-whitelist-selector"]').trigger('click')
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
@@ -492,7 +492,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     const wrapper = mountModal()
     await selectButtonByText(wrapper, 'OpenCode')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('oc')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-opencode-zen')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-opencode-zen')
 
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
@@ -523,7 +523,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await selectButtonByText(wrapper, 'OpenCode')
     await selectButtonByText(wrapper, 'admin.accounts.opencodeGo.accountMode.go')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('oc-go')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-opencode-go')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-opencode-go')
 
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
@@ -607,7 +607,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
       const wrapper = mountModal()
       await wrapper.get('[data-testid="platform-button-acme_router"]').trigger('click')
       await wrapper.get('form#create-account-form input[type="text"]').setValue('cc')
-      await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-cc')
+      await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-cc')
 
       await wrapper.get('form#create-account-form').trigger('submit.prevent')
       await flushPromises()
@@ -638,7 +638,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
       await wrapper.get('[data-testid="platform-button-acme_router"]').trigger('click')
       await wrapper.get('[data-testid="generic-account-mode"]').findAll('button')[1].trigger('click')
       await wrapper.get('form#create-account-form input[type="text"]').setValue('cc-team')
-      await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-cc')
+      await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-cc')
 
       await wrapper.get('form#create-account-form').trigger('submit.prevent')
       await flushPromises()
@@ -660,7 +660,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
       // 单一接入模式时不显示模式选择。
       expect(wrapper.find('[data-testid="generic-account-mode"]').exists()).toBe(false)
       await wrapper.get('form#create-account-form input[type="text"]').setValue('acme-chat')
-      await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-acme-chat')
+      await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-acme-chat')
 
       await wrapper.get('form#create-account-form').trigger('submit.prevent')
       await flushPromises()
@@ -680,7 +680,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
       await wrapper.get('[data-testid="platform-button-acme_router"]').trigger('click')
       await selectButtonByText(wrapper, 'Kimi')
       await wrapper.get('form#create-account-form input[type="text"]').setValue('kimi')
-      await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-kimi')
+      await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-kimi')
 
       await wrapper.get('form#create-account-form').trigger('submit.prevent')
       await flushPromises()
@@ -707,7 +707,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     // 积分与 ClinePass 共用同一个 Key，按模型计费，不需要选择账号类型。
     expect(wrapper.find('[data-testid="generic-account-mode"]').exists()).toBe(false)
     await wrapper.get('form#create-account-form input[type="text"]').setValue('cline')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-cline')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-cline')
 
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
@@ -729,7 +729,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     const wrapper = mountModal()
     await selectButtonByText(wrapper, 'Kimi')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('Kimi adaptive')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-kimi')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-kimi')
 
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
@@ -752,7 +752,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await selectButtonByText(wrapper, 'Kimi')
     await selectButtonByText(wrapper, 'admin.accounts.cnProviders.accountMode.coding')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('Kimi coding')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-kimi-coding')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-kimi-coding')
 
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
@@ -774,7 +774,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     const wrapper = mountModal()
     await selectButtonByText(wrapper, 'MiniMax')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('MiniMax adaptive')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-minimax')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-minimax')
 
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
@@ -798,7 +798,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await wrapper
       .get('[data-testid="cn-adaptive-base-url-chat_completions"]')
       .setValue('https://relay.example.com/v1')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-relay')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-relay')
 
     expect(wrapper.getComponent(ModelWhitelistSelectorStub).props('syncCredentials')).toMatchObject({
       platform: 'kimi',
@@ -870,7 +870,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
       .find((candidate) => candidate.attributes('placeholder') === 'https://cloudcode-pa.googleapis.com')
     expect(baseInput).toBeDefined()
     await baseInput?.setValue('https://relay.example')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-upstream')
+    await wrapper.get('form#create-account-form [data-testid="upstream-api-key-input"]').setValue('sk-upstream')
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
 
@@ -958,7 +958,7 @@ describe('CreateAccountModal gemini explicit cache upstream switch', () => {
     await wrapper.get('[data-testid="explicit-cache-upstream-toggle"]').trigger('click')
     await wrapper.get('[data-testid="explicit-cache-upstream-max-ttl"]').setValue('1800')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('gemini upstream gateway')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-upstream')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-upstream')
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
 
@@ -987,7 +987,7 @@ describe('CreateAccountModal gemini explicit cache upstream switch', () => {
     expect(wrapper.find('[data-testid="gemini-apikey-note"]').exists()).toBe(false)
 
     await wrapper.get('form#create-account-form input[type="text"]').setValue('gemini relay')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-upstream')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-upstream')
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
 
@@ -1011,7 +1011,7 @@ describe('CreateAccountModal gemini explicit cache upstream switch', () => {
     await selectButtonByText(wrapper, 'admin.accounts.gemini.accountType.apiKeyTitle')
     await wrapper.get('[data-testid="gemini-apikey-tier"]').setValue('aistudio_paid')
     await wrapper.get('form#create-account-form input[type="text"]').setValue('gemini official')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('AIza-official')
+    await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('AIza-official')
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
 

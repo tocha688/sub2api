@@ -37,8 +37,9 @@ const authStore = useAuthStore()
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const isAdmin = computed(() => authStore.user?.role === 'admin')
 
+// 用函数而非固定值：组件挂载时用户信息可能还没到，固定值会把引导记到错误的键下。
 const { replayTour } = useOnboardingTour({
-  storageKey: isAdmin.value ? 'admin_guide' : 'user_guide',
+  storageKey: () => (isAdmin.value ? 'admin_guide' : 'user_guide'),
   autoStart: true
 })
 

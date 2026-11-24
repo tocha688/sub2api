@@ -22,6 +22,22 @@ export default {
       toolActions: 'Tools',
       viewColumns: 'Columns',
       selectedCount: '{count} selected',
+      batchReplaceKeys: {
+        menu: 'Batch replace keys',
+        title: 'Batch replace API keys',
+        warning: 'Line N of the list below replaces the API key of the Nth selected account. Other account settings (base_url, model mapping, etc.) are preserved.',
+        target: 'Target accounts',
+        selectedCount: '{count} account(s) selected',
+        keysLabel: 'API keys',
+        keysPlaceholder: 'One key per line, matched to accounts in selection order',
+        keysHint: 'The number of lines must match the number of selected accounts.',
+        countMismatch: '{keys} key(s) provided but {accounts} account(s) selected — counts do not match',
+        submit: 'Replace',
+        success: 'Replaced the API key of {count} account(s)',
+        partial: 'Partial success: {success} replaced, {failed} failed',
+        failed: 'Batch replace failed',
+        selectFirst: 'Select the accounts to replace keys for first'
+      },
       dataExportConfirmMessage: 'The exported data contains sensitive account and proxy information. Store it securely.',
       dataExportConfirm: 'Confirm Export',
       dataExported: 'Data exported successfully',
@@ -368,7 +384,7 @@ export default {
         disabled: 'Off',
         probeFailed: 'Failed to probe upstream rate',
         noEligibleAccounts: 'Select API key accounts',
-        batchLimit: 'A batch can probe at most 20 accounts',
+    batchLimit: 'A batch can probe at most 20 accounts',
         batchCompleted: 'Probed {count} account(s)',
         batchPartial: 'Probe partially completed: {success} succeeded, {failed} failed'
       },
@@ -1188,7 +1204,7 @@ export default {
       mixedChannelWarningTitle: 'Mixed Channel Warning',
       mixedChannelWarning: 'Warning: Group "{groupName}" contains both {currentPlatform} and {otherPlatform} accounts. Mixing different channels may cause thinking block signature validation issues, which will fallback to non-thinking mode. Are you sure you want to continue?',
       pleaseEnterAccountName: 'Please enter account name',
-      pleaseEnterApiKey: 'Please enter API Key',
+    pleaseEnterApiKey: 'Please enter API Key',
       bedrockAccessKeyId: 'AWS Access Key ID',
       bedrockSecretAccessKey: 'AWS Secret Access Key',
       bedrockSessionToken: 'AWS Session Token',
@@ -1218,7 +1234,7 @@ export default {
         apiKey: 'Upstream API Key',
         apiKeyHint: 'API Key for the upstream service',
         pleaseEnterBaseUrl: 'Please enter upstream Base URL',
-        pleaseEnterApiKey: 'Please enter upstream API Key'
+      pleaseEnterApiKey: 'Please enter upstream API Key'
       },
       // OAuth flow
       oauth: {

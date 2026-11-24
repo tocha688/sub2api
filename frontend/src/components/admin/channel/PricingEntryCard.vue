@@ -22,7 +22,7 @@
             class="inline-flex shrink-0 rounded px-1.5 py-0.5 text-xs"
             :class="getPlatformTagClass(props.platform || '')"
           >
-            {{ m }}
+            {{ labelOf(m) }}
           </span>
           <span
             v-if="entry.models.length > 3"
@@ -56,6 +56,9 @@
         type="button"
         @click.stop="emit('remove')"
         class="flex-shrink-0 rounded p-1 text-gray-400 hover:text-red-500"
+        :title="t('admin.channels.form.removePricingEntry')"
+        :aria-label="t('admin.channels.form.removePricingEntry')"
+        data-testid="pricing-entry-remove"
       >
         <Icon name="trash" size="sm" />
       </button>
@@ -76,6 +79,8 @@
             <ModelTagInput
               :models="entry.models"
               :platform="props.platform"
+              :suggestions="suggestions"
+              :label-for="labelFor"
               @update:models="onModelsUpdate($event)"
               :placeholder="t('admin.channels.form.modelsPlaceholder')"
               class="mt-1"
@@ -101,12 +106,14 @@
 
         <!-- Token mode -->
         <div v-if="entry.billing_mode === 'token'">
-          <!-- Default prices (fallback when no interval matches) -->
+          <!-- 默认价格（fallback when no interval matches） -->
           <label class="mt-3 block text-xs font-medium text-gray-500 dark:text-gray-400">
-            {{ t('admin.channels.form.defaultPrices') }}
-            <span class="ml-1 font-normal text-gray-400">$/MTok</span>
+            {{ simpleMode && !advancedOpen
+              ? t('admin.channels.form.defaultPricesSimple')
+              : t('admin.channels.form.defaultPrices') }}
+            <span v-if="!(simpleMode && !advancedOpen)" class="ml-1 font-normal text-gray-400">$/MTok</span>
           </label>
-          <div class="pricing-default-grid mt-1 grid gap-2">
+          <div class="pricing-default-grid mt-1 grid gap-2" :class="{ 'pricing-default-grid--basic': simpleMode && !advancedOpen }">
             <div>
               <label class="text-xs text-gray-400">{{ t('admin.channels.form.inputPrice') }}</label>
               <input :value="entry.input_price" @input="emitField('input_price', ($event.target as HTMLInputElement).value)"
@@ -117,6 +124,8 @@
               <input :value="entry.output_price" @input="emitField('output_price', ($event.target as HTMLInputElement).value)"
                 type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.pricePlaceholder')" />
             </div>
+            <!-- 简化模式下，缓存/图片价收进「高级」：多数上游只需填输入输出。 -->
+            <template v-if="!(simpleMode && !advancedOpen)">
             <div>
               <label class="text-xs text-gray-400">{{ t(props.platform === 'openai' ? 'admin.channels.form.cacheWrite30mPrice' : 'admin.channels.form.cacheWrite5mPrice') }}</label>
               <input :value="entry.cache_write_price" @input="emitField('cache_write_price', ($event.target as HTMLInputElement).value)"
@@ -147,7 +156,17 @@
               <input :value="entry.image_output_price" @input="emitField('image_output_price', ($event.target as HTMLInputElement).value)"
                 type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.pricePlaceholder')" />
             </div>
+            </template>
           </div>
+          <button
+            v-if="simpleMode"
+            type="button"
+            class="mt-2 text-xs text-primary-600 hover:underline dark:text-primary-400"
+            data-testid="pricing-advanced-toggle"
+            @click="advancedOpen = !advancedOpen"
+          >
+            {{ advancedOpen ? t('admin.channels.form.hideAdvancedPrices') : t('admin.channels.form.showAdvancedPrices') }}
+          </button>
 
           <div v-if="enableTierMultipliers" class="mt-3 grid max-w-3xl grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             <div>
@@ -268,7 +287,7 @@
           </div>
         </div>
 
-        <div class="mt-3 border-t border-gray-200 pt-3 dark:border-dark-600" data-testid="reasoning-effort-multipliers">
+        <div v-if="!simpleMode || advancedOpen" class="mt-3 border-t border-gray-200 pt-3 dark:border-dark-600" data-testid="reasoning-effort-multipliers">
           <div class="flex items-center justify-between gap-2">
             <label class="text-xs font-medium text-gray-500 dark:text-gray-400">
               {{ t('admin.channels.form.reasoningEffortMultipliers') }}
@@ -331,11 +350,42 @@ const props = withDefaults(defineProps<{
   hideTokenIntervals?: boolean
   enableTimePricing?: boolean
   enableTierMultipliers?: boolean
+  /**
+   * 简化模式：默认只露「输入 / 输出」两个价格，缓存、图片与思考等级倍率
+   * 收进「高级」折叠。用于平台页这类"多数上游只关心 token 单价"的场景。
+   * 高级项里已有非空值时自动展开，避免已配置的价格被藏起来。
+   */
+  simpleMode?: boolean
+  /** 模型候选（如本平台的模型清单）：给了就在模型输入框里显示下拉候选。 */
+  suggestions?: string[]
+  /** 模型展示名：把 `*` 这类通配符显示成「全部模型」。 */
+  labelFor?: (model: string) => string
 }>(), {
   hideTokenIntervals: false,
   enableTimePricing: false,
   enableTierMultipliers: false,
+  simpleMode: false,
 })
+
+function labelOf(model: string): string {
+  return typeof props.labelFor === 'function' ? props.labelFor(model) : model
+}
+
+/** 任意一个"高级"价格字段有值时，折叠区默认展开。 */
+function hasAdvancedPrices(entry: PricingFormEntry): boolean {
+  const advancedKeys: Array<keyof PricingFormEntry> = [
+    'cache_write_price', 'cache_write_1h_price', 'cache_write_12h_price',
+    'cache_read_price', 'image_input_price', 'image_output_price'
+  ]
+  const hasValue = (v: unknown) => {
+    const n = typeof v === 'number' ? v : Number(v)
+    return v !== null && v !== '' && Number.isFinite(n) && n !== 0
+  }
+  if (advancedKeys.some((k) => hasValue(entry[k]))) return true
+  return Object.keys(entry.reasoning_effort_multipliers || {}).length > 0
+}
+
+const advancedOpen = ref(props.simpleMode && hasAdvancedPrices(props.entry))
 
 const emit = defineEmits<{
   update: [entry: PricingFormEntry]
@@ -344,6 +394,9 @@ const emit = defineEmits<{
 
 // Collapse state: entries with existing models default to collapsed
 const collapsed = ref(props.entry.models.length > 0)
+
+// 父组件新增一条预置了模型的定价时，这条默认是折叠的；让它能把这条展开。
+defineExpose({ expand: () => { collapsed.value = false } })
 
 const billingModeOptions = computed(() => [
   { value: 'token', label: t('admin.channels.billingMode.token') },

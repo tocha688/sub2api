@@ -60,6 +60,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GroupBadge from './GroupBadge.vue'
+import { sameGatewayPlatform } from '@/constants/platformCatalog'
 import Icon from '@/components/icons/Icon.vue'
 import type { Group, GroupPlatform } from '@/types'
 import { useAuthStore } from '@/stores'
@@ -101,8 +102,9 @@ const filteredGroups = computed(() => {
         (g) => g.platform === 'antigravity' || g.platform === 'anthropic' || g.platform === 'gemini' || g.platform === 'composite'
       )
     } else {
-      // 默认：只能选择同 platform 的分组；composite 分组可接收任意具体平台账号
-      result = result.filter((g) => g.platform === props.platform || g.platform === 'composite')
+      // 同网关池化：可选同网关平台的分组（如 openai 账号可选 nvidia 分组）；
+      // composite 分组可接收任意具体平台账号。
+      result = result.filter((g) => g.platform === props.platform || g.platform === 'composite' || sameGatewayPlatform(g.platform, props.platform))
     }
   }
   if (isSearchable.value && searchText.value) {

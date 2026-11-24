@@ -1,0 +1,160 @@
+/**
+ * Admin Platforms API endpoints
+ *
+ * 运行时自定义平台：增删改查 + 平台清单下发。
+ * 平台配置存后端 settings 表，保存后立即对账号创建、网关调度与 /v1/models 生效。
+ */
+
+import { apiClient } from '../client'
+import type { PlatformCatalog } from '@/constants/platformCatalog'
+import type { ChannelModelPricing } from './channels'
+
+/** 自定义平台配置。内置平台同形返回，但 `builtin` 为 true 且不可编辑。 */
+export interface CustomPlatform {
+  id: string
+  display_name: string
+  base_url: string
+  gateway: string
+  models?: string[]
+  model_mapping?: Record<string, string>
+  default_test_model?: string
+  enabled: boolean
+  /** 账号默认值：新建账号时继承，账号上显式填写的值优先。 */
+  default_concurrency?: number
+  default_priority?: number
+  default_rate_multiplier?: number
+  default_load_factor?: number
+  default_base_rpm?: number
+  default_probe_enabled?: boolean
+  /** 平台级模型定价：分组/渠道未定价时生效。 */
+  model_pricing?: ChannelModelPricing[]
+  /** 内置平台为 true，编辑/删除会被后端拒绝。 */
+  builtin?: boolean
+  /** 该平台下的账号数量（仅自定义平台有值）。 */
+  account_count?: number
+}
+
+export type CreatePlatformRequest = Omit<CustomPlatform, 'builtin' | 'account_count'>
+
+/** 定价预览的一层。 */
+export interface PricingPreviewLayer {
+  source: 'platform' | 'group' | 'channel' | 'litellm'
+  configured: boolean
+  input?: number
+  output?: number
+  cache_read?: number
+  billing_mode?: string
+}
+
+export interface PricingPreview {
+  platform: string
+  model: string
+  layers: PricingPreviewLayer[]
+  effective: string
+}
+
+/** 查询某模型在各层的定价配置与最终生效来源。 */
+export async function pricingPreview(
+  platformId: string,
+  model: string,
+  groupId?: number
+): Promise<PricingPreview> {
+  const params: Record<string, string | number> = { model }
+  if (groupId != null) params.group_id = groupId
+  const { data } = await apiClient.get<PricingPreview>(
+    `/admin/platforms/${encodeURIComponent(platformId)}/pricing-preview`,
+    { params }
+  )
+  return data
+}
+export type UpdatePlatformRequest = CreatePlatformRequest
+
+/** 列出全部平台（内置 + 自定义）。 */
+export async function list(): Promise<CustomPlatform[]> {
+  const { data } = await apiClient.get<CustomPlatform[]>('/admin/platforms')
+  return data
+}
+
+/** 新建自定义平台。 */
+export async function create(payload: CreatePlatformRequest): Promise<CustomPlatform> {
+  const { data } = await apiClient.post<CustomPlatform>('/admin/platforms', payload)
+  return data
+}
+
+/** 编辑自定义平台。 */
+export async function update(id: string, payload: UpdatePlatformRequest): Promise<CustomPlatform> {
+  const { data } = await apiClient.put<CustomPlatform>(`/admin/platforms/${encodeURIComponent(id)}`, payload)
+  return data
+}
+
+/** 删除自定义平台。存在账号引用时后端返回 409。 */
+export async function remove(id: string): Promise<{ id: string }> {
+  const { data } = await apiClient.delete<{ id: string }>(`/admin/platforms/${encodeURIComponent(id)}`)
+  return data
+}
+
+/**
+ * 拉取完整平台清单，供前端注入 setPlatformCatalog。
+ * 失败时调用方应回退到内置清单，不阻塞启动。
+ */
+export async function getCatalog(): Promise<PlatformCatalog> {
+  const { data } = await apiClient.get<PlatformCatalog>('/admin/platforms/catalog')
+  return data
+}
+
+/** 单个模型的连通性测试结果。 */
+export interface ModelTestResult {
+  model: string
+  ok: boolean
+  status_code?: number
+  latency_ms: number
+  error?: string
+  /** 没等到上游响应（单模型超时或整批到点）。不等于不可用：免费上游排队时很常见。 */
+  timed_out?: boolean
+}
+
+export interface ModelTestSummary {
+  total: number
+  passed: number
+  /** 所有未通过的个数，含超时；界面用 results 里的 timed_out 把两者分开。 */
+  failed: number
+  timed_out?: number
+  results: ModelTestResult[]
+}
+
+/** 逐个测试平台下的模型是否可用。不传 models 时使用平台配置的清单。 */
+export async function testModels(
+  platformId: string,
+  payload: { models?: string[]; api_key?: string } = {}
+): Promise<ModelTestSummary> {
+  const { data } = await apiClient.post<ModelTestSummary>(
+    `/admin/platforms/${encodeURIComponent(platformId)}/test-models`,
+    payload,
+    { timeout: 180000 }
+  )
+  return data
+}
+
+/** 从平台上游拉取模型清单（不落库，由前端确认后保存）。 */
+export async function fetchModels(
+  platformId: string,
+  payload: { api_key?: string; base_url?: string } = {}
+): Promise<{ models: string[]; count: number }> {
+  const { data } = await apiClient.post<{ models: string[]; count: number }>(
+    `/admin/platforms/${encodeURIComponent(platformId)}/fetch-models`,
+    payload,
+    { timeout: 120000 }
+  )
+  return data
+}
+
+export default {
+  list,
+  create,
+  update,
+  remove,
+  getCatalog,
+  pricingPreview,
+  testModels,
+  fetchModels
+}

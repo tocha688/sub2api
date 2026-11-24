@@ -1,6 +1,22 @@
 export default {
     accounts: {
       title: '账号管理',
+      batchReplaceKeys: {
+        menu: '批量替换 Key',
+        title: '批量替换 API Key',
+        warning: '将按选中账号的顺序，用下方第 N 行 Key 覆盖第 N 个账号的 API Key。账号上的其他配置（base_url、模型映射等）保持不变。',
+        target: '目标账号',
+        selectedCount: '已选中 {count} 个账号',
+        keysLabel: 'API Key 列表',
+        keysPlaceholder: '每行一个 Key，按选中顺序对应账号',
+        keysHint: '行数必须与选中账号数一致。',
+        countMismatch: '当前 {keys} 个 Key，选中 {accounts} 个账号，数量不一致',
+        submit: '替换',
+        success: '已替换 {count} 个账号的 API Key',
+        partial: '部分成功：{success} 个已替换，{failed} 个失败',
+        failed: '批量替换失败',
+        selectFirst: '请先勾选要替换 Key 的账号'
+      },
       description: '管理 AI 平台账号和 Cookie',
       createAccount: '添加账号',
       autoRefresh: '自动刷新',
@@ -214,7 +230,7 @@ export default {
         disabled: '关闭',
         probeFailed: '探测上游倍率失败',
         noEligibleAccounts: '请选择 API Key 账号',
-        batchLimit: '每次最多探测 20 个账号',
+    batchLimit: '每次最多探测 20 个账号',
         batchCompleted: '已完成 {count} 个账号的倍率探测',
         batchPartial: '倍率探测部分完成：成功 {success} 个，失败 {failed} 个'
       },
@@ -1300,7 +1316,7 @@ export default {
       mixedChannelWarningTitle: '混合渠道警告',
       mixedChannelWarning: '警告：分组 "{groupName}" 中同时包含 {currentPlatform} 和 {otherPlatform} 账号。混合使用不同渠道可能导致 thinking block 签名验证问题，会自动回退到非 thinking 模式。确定要继续吗？',
       pleaseEnterAccountName: '请输入账号名称',
-      pleaseEnterApiKey: '请输入 API Key',
+    pleaseEnterApiKey: '请输入 API Key',
       bedrockAccessKeyId: 'AWS Access Key ID',
       bedrockSecretAccessKey: 'AWS Secret Access Key',
       bedrockSessionToken: 'AWS Session Token',
@@ -1330,7 +1346,7 @@ export default {
         apiKey: '上游 API Key',
         apiKeyHint: '上游服务的 API Key',
         pleaseEnterBaseUrl: '请输入上游 Base URL',
-        pleaseEnterApiKey: '请输入上游 API Key'
+      pleaseEnterApiKey: '请输入上游 API Key'
       },
       // OAuth flow
       oauth: {

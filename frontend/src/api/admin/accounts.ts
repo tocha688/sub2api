@@ -485,21 +485,27 @@ export async function exchangeCode(
   return data
 }
 
+/** 批量创建的单条结果。成功时带 id，失败时带 error（后端 BatchCreate 的实际返回）。 */
+export interface BatchCreateResultItem {
+  name: string
+  success: boolean
+  id?: number
+  error?: string
+}
+
+export interface BatchCreateResult {
+  success: number
+  failed: number
+  results: BatchCreateResultItem[]
+}
+
 /**
  * Batch create accounts
  * @param accounts - Array of account data
  * @returns Results of batch creation
  */
-export async function batchCreate(accounts: CreateAccountRequest[]): Promise<{
-  success: number
-  failed: number
-  results: Array<{ success: boolean; account?: Account; error?: string }>
-}> {
-  const { data } = await apiClient.post<{
-    success: number
-    failed: number
-    results: Array<{ success: boolean; account?: Account; error?: string }>
-  }>('/admin/accounts/batch', { accounts })
+export async function batchCreate(accounts: CreateAccountRequest[]): Promise<BatchCreateResult> {
+  const { data } = await apiClient.post<BatchCreateResult>('/admin/accounts/batch', { accounts })
   return data
 }
 
@@ -522,6 +528,27 @@ export async function batchUpdateCredentials(request: {
     failed: number
     results: Array<{ account_id: number; success: boolean; error?: string }>
   }>('/admin/accounts/batch-update-credentials', request)
+  return data
+}
+
+/**
+ * 逐账号替换 API Key（每个账号拿到自己的 key）。
+ * 与 batchUpdateCredentials 不同：后者给所有账号写同一个值。
+ */
+export async function batchReplaceAPIKeys(items: Array<{ account_id: number; api_key: string }>): Promise<{
+  success: number
+  failed: number
+  success_ids?: number[]
+  failed_ids?: number[]
+  results: Array<{ account_id: number; success: boolean; error?: string }>
+}> {
+  const { data } = await apiClient.post<{
+    success: number
+    failed: number
+    success_ids?: number[]
+    failed_ids?: number[]
+    results: Array<{ account_id: number; success: boolean; error?: string }>
+  }>('/admin/accounts/batch-replace-api-keys', { items })
   return data
 }
 
@@ -1170,6 +1197,7 @@ export const accountsAPI = {
   refreshOpenAIToken,
   batchCreate,
   batchUpdateCredentials,
+  batchReplaceAPIKeys,
   bulkUpdate,
   previewFromCrs,
   syncFromCrs,

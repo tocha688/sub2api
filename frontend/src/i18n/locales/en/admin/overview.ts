@@ -923,7 +923,7 @@ export default {
         descriptionLabel: 'Description',
         descriptionPlaceholder: 'Enter description (optional)',
         rateMultiplierLabel: 'Rate Multiplier',
-        rateMultiplierHint: '1.0 = standard rate, 0.5 = half price, 2.0 = double',
+        rateMultiplierHint: 'Markup on top of the platform price: 1.0 = sell at platform price, 1.5 = 50% markup, 0.5 = half price. Unit prices are set in Platforms.',
         rpmLimit: 'Requests Per Minute (RPM)',
         rpmLimitPlaceholder: '0 = unlimited',
         rpmLimitHint: 'Max requests per minute for each user in this group; 0 = unlimited. Once set, it takes over per-user rate limiting in this group (overrides the user-level rpm_limit fallback).',

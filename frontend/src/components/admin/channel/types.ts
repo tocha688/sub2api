@@ -1,4 +1,4 @@
-import type { BillingMode, ChannelTimePricing, PricingInterval } from '@/api/admin/channels'
+import type { BillingMode, ChannelModelPricing, ChannelTimePricing, PricingInterval } from '@/api/admin/channels'
 import { REASONING_EFFORT_LEVELS } from '@/constants/channel'
 
 type TranslateFn = (key: string, params?: Record<string, unknown>) => string
@@ -261,6 +261,60 @@ export function formIntervalsToAPI(intervals: IntervalFormEntry[]): PricingInter
     per_request_price: toNullableNumber(iv.per_request_price),
     sort_order: iv.sort_order
   }))
+}
+
+/**
+ * 表单定价条目 → API 条目。价格从界面上的「每百万 token」换算成后端存的「每 token」。
+ * 定价编辑器能改的字段这里全部带上，漏一个就是「填了、保存了、再打开没了」。
+ */
+export function formPricingEntryToAPI(entry: PricingFormEntry, platform = ''): ChannelModelPricing {
+  const optionalNumber = (value: number | string | null | undefined) =>
+    value == null || value === '' ? null : Number(value)
+  return {
+    platform,
+    models: entry.models.filter((m) => m.trim() !== ''),
+    billing_mode: entry.billing_mode,
+    input_price: mTokToPerToken(entry.input_price),
+    output_price: mTokToPerToken(entry.output_price),
+    cache_write_price: mTokToPerToken(entry.cache_write_price),
+    cache_write_1h_price: mTokToPerToken(entry.cache_write_1h_price),
+    cache_write_12h_price: mTokToPerToken(entry.cache_write_12h_price),
+    cache_read_price: mTokToPerToken(entry.cache_read_price),
+    fast_multiplier: optionalNumber(entry.fast_multiplier),
+    flex_multiplier: optionalNumber(entry.flex_multiplier),
+    ultrafast_multiplier: optionalNumber(entry.ultrafast_multiplier),
+    reasoning_effort_multipliers: formReasoningEffortMultipliersToAPI(entry.reasoning_effort_multipliers),
+    image_input_price: mTokToPerToken(entry.image_input_price),
+    image_output_price: mTokToPerToken(entry.image_output_price),
+    per_request_price: optionalNumber(entry.per_request_price),
+    intervals: formIntervalsToAPI(entry.intervals || []),
+    time_pricing: formTimePricingToAPI(entry.time_pricing)
+  }
+}
+
+/** API 定价条目 → 表单条目。价格换算成「每百万 token」展示，与 formPricingEntryToAPI 互逆。 */
+export function apiPricingEntryToForm(entry: ChannelModelPricing): PricingFormEntry {
+  return {
+    models: [...(entry.models ?? [])],
+    billing_mode: (entry.billing_mode as BillingMode) || 'token',
+    input_price: perTokenToMTok(entry.input_price),
+    output_price: perTokenToMTok(entry.output_price),
+    cache_write_price: perTokenToMTok(entry.cache_write_price),
+    cache_write_1h_price: perTokenToMTok(entry.cache_write_1h_price),
+    cache_write_12h_price: perTokenToMTok(entry.cache_write_12h_price),
+    cache_read_price: perTokenToMTok(entry.cache_read_price),
+    fast_multiplier: entry.fast_multiplier ?? null,
+    flex_multiplier: entry.flex_multiplier ?? null,
+    ultrafast_multiplier: entry.ultrafast_multiplier ?? null,
+    reasoning_effort_multipliers: entry.reasoning_effort_multipliers
+      ? { ...entry.reasoning_effort_multipliers }
+      : null,
+    image_input_price: perTokenToMTok(entry.image_input_price),
+    image_output_price: perTokenToMTok(entry.image_output_price),
+    per_request_price: entry.per_request_price ?? null,
+    intervals: apiIntervalsToForm(entry.intervals || []),
+    time_pricing: apiTimePricingToForm(entry.time_pricing)
+  }
 }
 
 // ── 模型模式冲突检测 ──────────────────────────────────────

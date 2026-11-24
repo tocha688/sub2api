@@ -45,6 +45,18 @@ export interface PlatformSpec {
   cn_provider: boolean
   litellm_provider?: string
   multi_protocol?: ProviderProfileInfo
+  /** 自定义平台的账号默认值；内置平台无此字段。 */
+  account_defaults?: PlatformAccountDefaults
+}
+
+/** 自定义平台下新建账号时继承的默认配置。 */
+export interface PlatformAccountDefaults {
+  concurrency?: number
+  priority?: number
+  rate_multiplier?: number
+  load_factor?: number
+  base_rpm?: number
+  probe_enabled?: boolean
 }
 
 export interface PlatformCatalog {
@@ -104,6 +116,16 @@ export function platformDisplayName(platform: string | null | undefined): string
 
 export function compositePrecedencePlatformIds(): string[] {
   return catalogState.value.composite_precedence
+}
+
+/** 两个平台是否经同一网关族（同网关可池化：分组可选、调度可轮询）。 */
+export function sameGatewayPlatform(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false
+  if (a === b) return true
+  const specA = getPlatformSpec(a)
+  const specB = getPlatformSpec(b)
+  if (!specA || !specB) return false
+  return specA.gateway === specB.gateway
 }
 
 export function platformUsesGateway(platform: string | null | undefined, gateway: PlatformGateway): boolean {

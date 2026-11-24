@@ -1,4 +1,4 @@
-import { onMounted, onUnmounted, nextTick } from 'vue'
+import { onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { driver, type Driver, type DriveStep } from 'driver.js'
 import 'driver.js/dist/driver.css'
 import { useAuthStore as useUserStore } from '@/stores/auth'
@@ -7,7 +7,14 @@ import { useI18n } from 'vue-i18n'
 import { getAdminSteps, getUserSteps } from '@/components/Guide/steps'
 
 export interface OnboardingOptions {
-  storageKey?: string
+  /**
+   * 引导的存储键前缀。传函数时每次实时求值。
+   *
+   * 传字符串有一个坑：调用方通常在 setup 里根据"当时"的用户角色算好一个固定值，
+   * 但登录跳转后用户信息可能晚于组件挂载才到，于是"写"用的是 user_guide、
+   * 下次"读"却按 admin_guide 找，永远判定为没看过，引导每次刷新都重弹。
+   */
+  storageKey?: string | (() => string)
   autoStart?: boolean
 }
 
@@ -21,7 +28,8 @@ export function useOnboardingTour(options: OnboardingOptions) {
   const TIMING = {
     INTERACTIVE_WAIT_MS: 800,        // Default wait time for interactive steps
     ELEMENT_TIMEOUT_MS: 8000,        // Timeout for element detection
-    AUTO_START_DELAY_MS: 1000        // Delay before auto-starting tour
+    AUTO_START_DELAY_MS: 1000,       // Delay before auto-starting tour
+    USER_INFO_WAIT_MS: 10000        // 等用户信息就绪的上限，超时放弃本次自动启动
   } as const
 
   // Helper: Check if a step is interactive (only close button shown)
@@ -55,10 +63,12 @@ export function useOnboardingTour(options: OnboardingOptions) {
     eventTypes?: string[] // Track which event types were added
   } | null = null
   let autoStartTimer: ReturnType<typeof setTimeout> | null = null
+  let autoStartGiveUpTimer: ReturnType<typeof setTimeout> | null = null
   let globalKeyboardHandler: ((e: KeyboardEvent) => void) | null = null
 
   const getStorageKey = () => {
-    const baseKey = options.storageKey ?? 'onboarding_tour'
+    const configured = options.storageKey
+    const baseKey = typeof configured === 'function' ? configured() : (configured ?? 'onboarding_tour')
     const userId = userStore.user?.id ?? 'guest'
     const role = userStore.user?.role ?? 'user'
     return `${baseKey}_${userId}_${role}_${storageVersion}`
@@ -536,19 +546,42 @@ export function useOnboardingTour(options: OnboardingOptions) {
       return
     }
 
-    // 只在管理员+标准模式下自动启动
-    const isAdmin = userStore.user?.role === 'admin'
-    if (!isAdmin) {
-      return
+    // 只在管理员+标准模式下自动启动。
+    //
+    // 必须等用户信息就绪再判断：登录跳转后 userStore.user 可能晚于本组件挂载，
+    // 那一刻读到的是 null。此时既不能判定"不是管理员"而永远不启动，更不能按
+    // role=user 去读存储键——那会读错键，把已看过的引导判成没看过，每次刷新重弹。
+    const tryAutoStart = () => {
+      if (userStore.user?.role !== 'admin') return
+      // 键由用户 id + 角色组成，信息齐了之后再读才不会读错。
+      if (!userStore.user?.id) return
+      if (!options.autoStart || hasSeen()) {
+        stopUserWatch()
+        return
+      }
+      stopUserWatch()
+      autoStartTimer = setTimeout(() => {
+        void startTour()
+      }, TIMING.AUTO_START_DELAY_MS)
     }
 
-    if (!options.autoStart || hasSeen()) return
-    autoStartTimer = setTimeout(() => {
-      void startTour()
-    }, TIMING.AUTO_START_DELAY_MS)
+    // 用户信息通常随首个鉴权请求到达；至多等一小会儿，超时则放弃本次自动启动。
+    // 注意：watch 带 immediate 会同步执行回调，回调里调用的 stopUserWatch 必须先于
+    // watch 语句完成赋值，否则会撞上 const 的暂时性死区，异常被 Vue 吞掉后静默不启动。
+    let stopUserWatch = () => {}
+    stopUserWatch = watch(
+      () => userStore.user?.id,
+      () => { if (userStore.user?.id) tryAutoStart() },
+      { immediate: true }
+    )
+    autoStartGiveUpTimer = setTimeout(stopUserWatch, TIMING.USER_INFO_WAIT_MS)
   })
 
   onUnmounted(() => {
+    if (autoStartGiveUpTimer) {
+      clearTimeout(autoStartGiveUpTimer)
+      autoStartGiveUpTimer = null
+    }
     if (autoStartTimer) {
       clearTimeout(autoStartTimer)
       autoStartTimer = null
