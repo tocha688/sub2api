@@ -408,6 +408,9 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 	}
 
 	platform := NormalizeGroupPlatform(input.Platform)
+	if err := ValidatePoolPlatforms(platform, input.PoolPlatforms); err != nil {
+		return nil, infraerrors.Newf(http.StatusBadRequest, "INVALID_POOL_PLATFORMS", "%v", err)
+	}
 	// 固定账号 manifest 配置：账号绑定发生在创建之后，创建时无法校验成员关系，
 	// 拒绝开启并在创建后的编辑里配置。
 	if normalizeCodexModelsManifestConfig(platform, input.CodexModelsManifestConfig).Enabled {
@@ -581,6 +584,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		Description:                     input.Description,
 		I18n:                            i18n,
 		Platform:                        platform,
+		PoolPlatforms:                   NormalizePoolPlatformsList(input.PoolPlatforms),
 		RateMultiplier:                  input.RateMultiplier,
 		IsExclusive:                     input.IsExclusive,
 		Status:                          StatusActive,
@@ -802,6 +806,13 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	}
 	if input.Platform != "" {
 		group.Platform = input.Platform
+	}
+	// 并入平台整体替换；主平台可能同一次请求里改了，先应用再统一校验。
+	if input.PoolPlatforms != nil {
+		group.PoolPlatforms = NormalizePoolPlatformsList(*input.PoolPlatforms)
+	}
+	if err := ValidatePoolPlatforms(group.Platform, group.PoolPlatforms); err != nil {
+		return nil, infraerrors.Newf(http.StatusBadRequest, "INVALID_POOL_PLATFORMS", "%v", err)
 	}
 	if input.RateMultiplier != nil {
 		if *input.RateMultiplier <= 0 {
@@ -1549,4 +1560,14 @@ func (s *adminServiceImpl) ReplaceUserGroup(ctx context.Context, userID, oldGrou
 	}
 
 	return &ReplaceUserGroupResult{MigratedKeys: migrated}, nil
+}
+
+// RemovePlatformFromGroupPools 从所有分组的并入平台里清洗掉某平台。
+// 平台删除后它的 ID 留在 pool_platforms 里只会变成悬空引用。
+func (s *adminServiceImpl) RemovePlatformFromGroupPools(ctx context.Context, platform string) error {
+	store, ok := s.groupRepo.(GroupPoolPlatformStore)
+	if !ok || store == nil {
+		return nil
+	}
+	return store.RemovePlatformFromAllPools(ctx, platform)
 }

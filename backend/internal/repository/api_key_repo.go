@@ -985,6 +985,7 @@ func groupEntityToService(g *dbent.Group) *service.Group {
 		Description:                     derefString(g.Description),
 		I18n:                            g.I18n,
 		Platform:                        g.Platform,
+		PoolPlatforms:                   g.PoolPlatforms,
 		RateMultiplier:                  g.RateMultiplier,
 		IsExclusive:                     g.IsExclusive,
 		Status:                          g.Status,

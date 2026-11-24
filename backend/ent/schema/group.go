@@ -84,6 +84,12 @@ func (Group) Fields() []ent.Field {
 		field.String("platform").
 			MaxLen(50).
 			Default(domain.PlatformAnthropic),
+		// 分组并入的其他平台（与主平台同网关）。分组成员 = 主平台 + 这些平台的全部账号，
+		// 由调度按平台集合直接查账号，account_groups 不再是成员事实源。
+		field.JSON("pool_platforms", []string{}).
+			Optional().
+			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
+			Comment("并入分组的其他同网关平台；成员 = 主平台 + 这些平台的全部账号（派生，不落 account_groups）"),
 		field.String("subscription_type").
 			MaxLen(20).
 			Default(domain.SubscriptionTypeStandard),

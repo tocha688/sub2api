@@ -224,6 +224,12 @@ func (_c *GroupCreate) SetNillablePlatform(v *string) *GroupCreate {
 	return _c
 }
 
+// SetPoolPlatforms sets the "pool_platforms" field.
+func (_c *GroupCreate) SetPoolPlatforms(v []string) *GroupCreate {
+	_c.mutation.SetPoolPlatforms(v)
+	return _c
+}
+
 // SetSubscriptionType sets the "subscription_type" field.
 func (_c *GroupCreate) SetSubscriptionType(v string) *GroupCreate {
 	_c.mutation.SetSubscriptionType(v)
@@ -1560,6 +1566,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 		_spec.SetField(group.FieldPlatform, field.TypeString, value)
 		_node.Platform = value
 	}
+	if value, ok := _c.mutation.PoolPlatforms(); ok {
+		_spec.SetField(group.FieldPoolPlatforms, field.TypeJSON, value)
+		_node.PoolPlatforms = value
+	}
 	if value, ok := _c.mutation.SubscriptionType(); ok {
 		_spec.SetField(group.FieldSubscriptionType, field.TypeString, value)
 		_node.SubscriptionType = value
@@ -2109,6 +2119,24 @@ func (u *GroupUpsert) SetPlatform(v string) *GroupUpsert {
 // UpdatePlatform sets the "platform" field to the value that was provided on create.
 func (u *GroupUpsert) UpdatePlatform() *GroupUpsert {
 	u.SetExcluded(group.FieldPlatform)
+	return u
+}
+
+// SetPoolPlatforms sets the "pool_platforms" field.
+func (u *GroupUpsert) SetPoolPlatforms(v []string) *GroupUpsert {
+	u.Set(group.FieldPoolPlatforms, v)
+	return u
+}
+
+// UpdatePoolPlatforms sets the "pool_platforms" field to the value that was provided on create.
+func (u *GroupUpsert) UpdatePoolPlatforms() *GroupUpsert {
+	u.SetExcluded(group.FieldPoolPlatforms)
+	return u
+}
+
+// ClearPoolPlatforms clears the value of the "pool_platforms" field.
+func (u *GroupUpsert) ClearPoolPlatforms() *GroupUpsert {
+	u.SetNull(group.FieldPoolPlatforms)
 	return u
 }
 
@@ -3279,6 +3307,27 @@ func (u *GroupUpsertOne) SetPlatform(v string) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdatePlatform() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdatePlatform()
+	})
+}
+
+// SetPoolPlatforms sets the "pool_platforms" field.
+func (u *GroupUpsertOne) SetPoolPlatforms(v []string) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetPoolPlatforms(v)
+	})
+}
+
+// UpdatePoolPlatforms sets the "pool_platforms" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdatePoolPlatforms() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdatePoolPlatforms()
+	})
+}
+
+// ClearPoolPlatforms clears the value of the "pool_platforms" field.
+func (u *GroupUpsertOne) ClearPoolPlatforms() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearPoolPlatforms()
 	})
 }
 
@@ -4767,6 +4816,27 @@ func (u *GroupUpsertBulk) SetPlatform(v string) *GroupUpsertBulk {
 func (u *GroupUpsertBulk) UpdatePlatform() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdatePlatform()
+	})
+}
+
+// SetPoolPlatforms sets the "pool_platforms" field.
+func (u *GroupUpsertBulk) SetPoolPlatforms(v []string) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetPoolPlatforms(v)
+	})
+}
+
+// UpdatePoolPlatforms sets the "pool_platforms" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdatePoolPlatforms() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdatePoolPlatforms()
+	})
+}
+
+// ClearPoolPlatforms clears the value of the "pool_platforms" field.
+func (u *GroupUpsertBulk) ClearPoolPlatforms() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearPoolPlatforms()
 	})
 }
 

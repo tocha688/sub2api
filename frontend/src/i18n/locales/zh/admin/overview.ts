@@ -1017,6 +1017,8 @@ export default {
       optionalDescription: '可选描述',
       platformHint: '选择此分组关联的平台',
       platformNotEditable: '创建后不可更改平台',
+      poolPlatformsLabel: '并入平台的 Key',
+      poolPlatformsHint: '勾选后，这些平台的全部 Key 自动进入本分组参与调度；不用再到账号上挂分组。主平台（上面选的）始终包含。',
       noGroupsYet: '暂无分组',
       createFirstGroup: '创建您的第一个分组来组织 API 密钥。',
       creating: '创建中...',

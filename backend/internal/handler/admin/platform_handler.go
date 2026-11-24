@@ -206,6 +206,13 @@ func (h *PlatformHandler) Delete(c *gin.Context) {
 		return
 	}
 	h.removeDefaultGroup(c.Request.Context(), id)
+	// 平台没了，把它从所有分组的并入平台里清洗掉，避免悬空引用。
+	if h.adminService != nil {
+		if err := h.adminService.RemovePlatformFromGroupPools(c.Request.Context(), id); err != nil {
+			slog.Warn("platform left referenced in group pool_platforms after delete",
+				"platform", id, "error", err)
+		}
+	}
 	h.reloadCatalogCache()
 	response.Success(c, gin.H{"id": id})
 }

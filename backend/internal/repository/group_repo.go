@@ -98,6 +98,7 @@ func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *servi
 		SetName(groupIn.Name).
 		SetDescription(groupIn.Description).
 		SetPlatform(groupIn.Platform).
+		SetPoolPlatforms(service.NormalizePoolPlatformsList(groupIn.PoolPlatforms)).
 		SetRateMultiplier(groupIn.RateMultiplier).
 		SetSortOrder(groupIn.SortOrder).
 		SetIsExclusive(groupIn.IsExclusive).
@@ -292,6 +293,7 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) er
 		SetName(groupIn.Name).
 		SetDescription(groupIn.Description).
 		SetPlatform(groupIn.Platform).
+		SetPoolPlatforms(service.NormalizePoolPlatformsList(groupIn.PoolPlatforms)).
 		SetRateMultiplier(groupIn.RateMultiplier).
 		SetIsExclusive(groupIn.IsExclusive).
 		SetStatus(groupIn.Status).
@@ -1041,16 +1043,21 @@ func (r *groupRepository) loadAccountCounts(ctx context.Context, groupIDs []int6
 		return counts, nil
 	}
 
+	// 成员是派生的：账号属于平台，分组声明包含哪些平台（主平台 + pool_platforms）。
+	// account_groups 不再参与计数（仅作回滚备份保留）。
 	rows, err := r.sql.QueryContext(
 		ctx,
-		fmt.Sprintf(`SELECT ag.group_id,
-			COUNT(*) FILTER (WHERE a.deleted_at IS NULL) AS total,
+		fmt.Sprintf(`SELECT g.id,
+			COUNT(a.id) AS total,
 			COUNT(*) FILTER (WHERE %s) AS active,
 			COUNT(*) FILTER (WHERE %s) AS rate_limited
-		FROM account_groups ag
-		JOIN accounts a ON a.id = ag.account_id
-		WHERE ag.group_id = ANY($1)
-		GROUP BY ag.group_id`, groupAccountAvailableSQL, groupAccountTemporarilyLimitedSQL),
+		FROM groups g
+		LEFT JOIN accounts a
+			ON a.deleted_at IS NULL
+			AND (a.platform = g.platform
+			     OR a.platform = ANY (SELECT jsonb_array_elements_text(COALESCE(g.pool_platforms, '[]'::jsonb))))
+		WHERE g.id = ANY($1) AND g.deleted_at IS NULL
+		GROUP BY g.id`, groupAccountAvailableSQL, groupAccountTemporarilyLimitedSQL),
 		pq.Array(groupIDs),
 	)
 	if err != nil {
@@ -1228,4 +1235,78 @@ func (r *groupRepository) UpdateSortOrders(ctx context.Context, updates []servic
 		}
 	}
 	return nil
+}
+
+// ListAllIncludingDeleted 列出全部分组（含软删），供 pool_platforms 一次性迁移使用。
+func (r *groupRepository) ListAllIncludingDeleted(ctx context.Context) ([]service.Group, error) {
+	rows, err := r.client.Group.Query().All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.Group, 0, len(rows))
+	for _, g := range rows {
+		out = append(out, *groupEntityToService(g))
+	}
+	return out, nil
+}
+
+// DistinctBoundAccountPlatforms 返回该分组在 account_groups 里绑定的账号平台去重集合。
+func (r *groupRepository) DistinctBoundAccountPlatforms(ctx context.Context, groupID int64) ([]string, error) {
+	rows, err := r.sql.QueryContext(ctx, `SELECT DISTINCT a.platform
+		FROM account_groups ag
+		JOIN accounts a ON a.id = ag.account_id AND a.deleted_at IS NULL
+		WHERE ag.group_id = $1`, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// UpdatePoolPlatforms 只更新分组的并入平台列表（迁移与平台删除清洗用，绕过全量 Update）。
+func (r *groupRepository) UpdatePoolPlatforms(ctx context.Context, groupID int64, platforms []string) error {
+	return r.client.Group.UpdateOneID(groupID).
+		SetPoolPlatforms(service.NormalizePoolPlatformsList(platforms)).
+		Exec(ctx)
+}
+
+// RemovePlatformFromAllPools 从所有分组的 pool_platforms 里清洗掉某平台。
+// 平台删除后它的 ID 留在 pool_platforms 里只会变成悬空引用。
+func (r *groupRepository) RemovePlatformFromAllPools(ctx context.Context, platform string) error {
+	groups, err := r.client.Group.Query().Where(group.DeletedAtIsNil()).All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		if !platformInList(g.PoolPlatforms, platform) {
+			continue
+		}
+		kept := make([]string, 0, len(g.PoolPlatforms))
+		for _, p := range g.PoolPlatforms {
+			if p != platform {
+				kept = append(kept, p)
+			}
+		}
+		if err := r.client.Group.UpdateOneID(g.ID).SetPoolPlatforms(kept).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func platformInList(list []string, target string) bool {
+	for _, p := range list {
+		if p == target {
+			return true
+		}
+	}
+	return false
 }

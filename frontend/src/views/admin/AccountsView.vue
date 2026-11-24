@@ -187,6 +187,32 @@
         </div>
       </template>
       <template #table>
+        <!-- 平台总览：账号页的主视角。点平台 = 过滤；再点一次取消。 -->
+        <div class="mb-3 flex flex-wrap items-center gap-1.5" data-testid="accounts-platform-overview">
+          <span class="mr-1 text-xs text-gray-400 dark:text-gray-500">{{ t('admin.accounts.platformOverview') }}</span>
+          <button
+            type="button"
+            class="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
+            :class="!params.platform
+              ? 'border-primary-500 bg-primary-100 text-primary-700 dark:border-primary-400 dark:bg-primary-900/30 dark:text-primary-300'
+              : 'border-gray-300 text-gray-600 hover:border-primary-400 dark:border-dark-500 dark:text-dark-300'"
+            @click="setPlatformFilter('')"
+          >
+            {{ t('admin.accounts.allPlatforms') }}
+          </button>
+          <button
+            v-for="opt in CONCRETE_PLATFORM_OPTIONS"
+            :key="opt.value"
+            type="button"
+            class="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
+            :class="params.platform === opt.value
+              ? 'border-primary-500 bg-primary-100 text-primary-700 dark:border-primary-400 dark:bg-primary-900/30 dark:text-primary-300'
+              : 'border-gray-300 text-gray-600 hover:border-primary-400 dark:border-dark-500 dark:text-dark-300'"
+            @click="setPlatformFilter(params.platform === opt.value ? '' : opt.value)"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
         <AccountBulkActionsBar
           :selected-ids="selIds"
           :total-results="pagination.total"
@@ -1141,6 +1167,14 @@ const {
   }
 })
 
+/** 平台总览条的点击：设置平台过滤并立即刷新。 */
+function setPlatformFilter(platform: string) {
+  params.platform = platform
+  selectedSet.value?.clear?.()
+  baseDebouncedReload()
+}
+
+
 const {
   selectedSet,
   selectedIds: selIds,
@@ -1857,8 +1891,8 @@ const allColumns = computed(() => {
   const c = [
     { key: 'select', label: '', sortable: false },
     { key: 'name', label: t('admin.accounts.columns.name'), sortable: true },
-    { key: 'id', label: t('admin.accounts.columns.id'), sortable: true },
     { key: 'platform_type', label: t('admin.accounts.columns.platformType'), sortable: false },
+    { key: 'id', label: t('admin.accounts.columns.id'), sortable: true },
     { key: 'capacity', label: t('admin.accounts.columns.capacity'), sortable: false },
     { key: 'status', label: t('admin.accounts.columns.status'), sortable: true },
     { key: 'schedulable', label: t('admin.accounts.columns.schedulable'), sortable: true },

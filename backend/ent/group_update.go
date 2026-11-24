@@ -229,6 +229,24 @@ func (_u *GroupUpdate) SetNillablePlatform(v *string) *GroupUpdate {
 	return _u
 }
 
+// SetPoolPlatforms sets the "pool_platforms" field.
+func (_u *GroupUpdate) SetPoolPlatforms(v []string) *GroupUpdate {
+	_u.mutation.SetPoolPlatforms(v)
+	return _u
+}
+
+// AppendPoolPlatforms appends value to the "pool_platforms" field.
+func (_u *GroupUpdate) AppendPoolPlatforms(v []string) *GroupUpdate {
+	_u.mutation.AppendPoolPlatforms(v)
+	return _u
+}
+
+// ClearPoolPlatforms clears the value of the "pool_platforms" field.
+func (_u *GroupUpdate) ClearPoolPlatforms() *GroupUpdate {
+	_u.mutation.ClearPoolPlatforms()
+	return _u
+}
+
 // SetSubscriptionType sets the "subscription_type" field.
 func (_u *GroupUpdate) SetSubscriptionType(v string) *GroupUpdate {
 	_u.mutation.SetSubscriptionType(v)
@@ -1651,6 +1669,17 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.Platform(); ok {
 		_spec.SetField(group.FieldPlatform, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.PoolPlatforms(); ok {
+		_spec.SetField(group.FieldPoolPlatforms, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedPoolPlatforms(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, group.FieldPoolPlatforms, value)
+		})
+	}
+	if _u.mutation.PoolPlatformsCleared() {
+		_spec.ClearField(group.FieldPoolPlatforms, field.TypeJSON)
+	}
 	if value, ok := _u.mutation.SubscriptionType(); ok {
 		_spec.SetField(group.FieldSubscriptionType, field.TypeString, value)
 	}
@@ -2463,6 +2492,24 @@ func (_u *GroupUpdateOne) SetNillablePlatform(v *string) *GroupUpdateOne {
 	if v != nil {
 		_u.SetPlatform(*v)
 	}
+	return _u
+}
+
+// SetPoolPlatforms sets the "pool_platforms" field.
+func (_u *GroupUpdateOne) SetPoolPlatforms(v []string) *GroupUpdateOne {
+	_u.mutation.SetPoolPlatforms(v)
+	return _u
+}
+
+// AppendPoolPlatforms appends value to the "pool_platforms" field.
+func (_u *GroupUpdateOne) AppendPoolPlatforms(v []string) *GroupUpdateOne {
+	_u.mutation.AppendPoolPlatforms(v)
+	return _u
+}
+
+// ClearPoolPlatforms clears the value of the "pool_platforms" field.
+func (_u *GroupUpdateOne) ClearPoolPlatforms() *GroupUpdateOne {
+	_u.mutation.ClearPoolPlatforms()
 	return _u
 }
 
@@ -3917,6 +3964,17 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if value, ok := _u.mutation.Platform(); ok {
 		_spec.SetField(group.FieldPlatform, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.PoolPlatforms(); ok {
+		_spec.SetField(group.FieldPoolPlatforms, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedPoolPlatforms(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, group.FieldPoolPlatforms, value)
+		})
+	}
+	if _u.mutation.PoolPlatformsCleared() {
+		_spec.ClearField(group.FieldPoolPlatforms, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.SubscriptionType(); ok {
 		_spec.SetField(group.FieldSubscriptionType, field.TypeString, value)

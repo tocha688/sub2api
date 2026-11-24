@@ -2258,7 +2258,6 @@ func (r *accountRepository) ListSchedulableUngroupedByPlatform(ctx context.Conte
 			dbaccount.PlatformEQ(platform),
 			dbaccount.StatusEQ(service.StatusActive),
 			dbaccount.SchedulableEQ(true),
-			dbaccount.Not(dbaccount.HasAccountGroups()),
 			tempUnschedulablePredicate(),
 			notExpiredPredicate(now),
 			dbaccount.Or(dbaccount.OverloadUntilIsNil(), dbaccount.OverloadUntilLTE(now)),
@@ -2282,7 +2281,6 @@ func (r *accountRepository) ListSchedulableUngroupedByPlatforms(ctx context.Cont
 			dbaccount.PlatformIn(platforms...),
 			dbaccount.StatusEQ(service.StatusActive),
 			dbaccount.SchedulableEQ(true),
-			dbaccount.Not(dbaccount.HasAccountGroups()),
 			tempUnschedulablePredicate(),
 			notExpiredPredicate(now),
 			dbaccount.Or(dbaccount.OverloadUntilIsNil(), dbaccount.OverloadUntilLTE(now)),
@@ -2335,9 +2333,7 @@ func (r *accountRepository) ListModelAvailabilityCandidates(
 		dbaccount.SchedulableEQ(true),
 		dbaccount.PlatformIn(platforms...),
 	}
-	if !includeGrouped {
-		preds = append(preds, dbaccount.Not(dbaccount.HasAccountGroups()))
-	}
+	_ = includeGrouped // 成员按平台派生后无「未分组」概念，参数保留仅作兼容
 	accounts, err := r.client.Account.Query().
 		Where(preds...).
 		Order(dbent.Asc(dbaccount.FieldPriority)).
@@ -3439,17 +3435,23 @@ type accountGroupQueryOptions struct {
 }
 
 func (r *accountRepository) queryAccountsByGroup(ctx context.Context, groupID int64, opts accountGroupQueryOptions) ([]service.Account, error) {
-	q := r.client.AccountGroup.Query().
-		Where(dbaccountgroup.GroupIDEQ(groupID))
+	// 分组成员是派生的：账号属于平台，分组声明包含哪些平台（主平台 + pool_platforms）。
+	// 这里按分组的平台集合直接查账号；account_groups 不再参与成员判定（仅作回滚备份保留）。
+	platforms, err := r.groupPlatformCandidates(ctx, groupID, opts.platforms)
+	if err != nil {
+		return nil, err
+	}
+	if len(platforms) == 0 {
+		return []service.Account{}, nil
+	}
 
-	// 通过 account_groups 中间表查询账号，并按需叠加状态/平台/调度能力过滤。
-	preds := make([]dbpredicate.Account, 0, 6)
-	preds = append(preds, dbaccount.DeletedAtIsNil())
+	preds := make([]dbpredicate.Account, 0, 7)
+	preds = append(preds,
+		dbaccount.DeletedAtIsNil(),
+		dbaccount.PlatformIn(platforms...),
+	)
 	if opts.status != "" {
 		preds = append(preds, dbaccount.StatusEQ(opts.status))
-	}
-	if len(opts.platforms) > 0 {
-		preds = append(preds, dbaccount.PlatformIn(opts.platforms...))
 	}
 	if opts.schedulable {
 		preds = append(preds, dbaccount.SchedulableEQ(true))
@@ -3464,42 +3466,47 @@ func (r *accountRepository) queryAccountsByGroup(ctx context.Context, groupID in
 		}
 	}
 
-	if len(preds) > 0 {
-		q = q.Where(dbaccountgroup.HasAccountWith(preds...))
-	}
-
-	groups, err := q.
-		Order(
-			dbaccountgroup.ByPriority(),
-			dbaccountgroup.ByAccountField(dbaccount.FieldPriority),
-		).
-		WithAccount().
+	accounts, err := r.client.Account.Query().
+		Where(preds...).
+		Order(dbent.Asc(dbaccount.FieldPriority), dbent.Asc(dbaccount.FieldID)).
 		All(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	orderedIDs := make([]int64, 0, len(groups))
-	accountMap := make(map[int64]*dbent.Account, len(groups))
-	for _, ag := range groups {
-		if ag.Edges.Account == nil {
-			continue
-		}
-		if _, exists := accountMap[ag.AccountID]; exists {
-			continue
-		}
-		accountMap[ag.AccountID] = ag.Edges.Account
-		orderedIDs = append(orderedIDs, ag.AccountID)
-	}
-
-	accounts := make([]*dbent.Account, 0, len(orderedIDs))
-	for _, id := range orderedIDs {
-		if acc, ok := accountMap[id]; ok {
-			accounts = append(accounts, acc)
-		}
-	}
-
 	return r.accountsToService(ctx, accounts)
+}
+
+// groupPlatformCandidates 解析一个分组实际可用的平台集合：
+// declared = 主平台 + pool_platforms。caller 传入的 narrowed 非空时取交集——
+// 调度侧会把解析出的目标平台按网关扩宽后传入（composite 分组按模型路由选平台），
+// 交集保证「声明了才可用，路由选了哪个就只用哪个」。分组不存在时返回空集
+// （旧行为是 join 查不到行返回空列表，保持一致）。
+func (r *accountRepository) groupPlatformCandidates(ctx context.Context, groupID int64, narrowed []string) ([]string, error) {
+	g, err := r.client.Group.Query().
+		Where(dbgroup.IDEQ(groupID), dbgroup.DeletedAtIsNil()).
+		Select(dbgroup.FieldPlatform, dbgroup.FieldPoolPlatforms).
+		Only(ctx)
+	if err != nil {
+		if dbent.IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	declared := service.NormalizePoolPlatformsList(append([]string{g.Platform}, g.PoolPlatforms...))
+	if len(narrowed) == 0 {
+		return declared, nil
+	}
+	allow := make(map[string]struct{}, len(declared))
+	for _, p := range declared {
+		allow[p] = struct{}{}
+	}
+	out := make([]string, 0, len(narrowed))
+	for _, p := range narrowed {
+		if _, ok := allow[p]; ok {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 func (r *accountRepository) accountsToService(ctx context.Context, accounts []*dbent.Account) ([]service.Account, error) {
@@ -3612,40 +3619,50 @@ func (r *accountRepository) loadAccountGroups(ctx context.Context, accountIDs []
 		return groupsByAccount, groupIDsByAccount, accountGroupsByAccount, nil
 	}
 
-	for start := 0; start < len(accountIDs); start += postgresParameterBatchSize {
-		end := start + postgresParameterBatchSize
-		if end > len(accountIDs) {
-			end = len(accountIDs)
+	// 成员是派生的：账号属于平台，分组声明包含哪些平台（主平台 + pool_platforms）。
+	// 取账号的平台，再与全部分组（分组是小表）的平台集合匹配；不再读 account_groups。
+	groupRows, err := r.client.Group.Query().Where(dbgroup.DeletedAtIsNil()).All(ctx)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	type groupPlatforms struct {
+		svc *service.Group
+		set map[string]struct{}
+	}
+	groups := make([]groupPlatforms, 0, len(groupRows))
+	for _, g := range groupRows {
+		svc := groupEntityToService(g)
+		set := make(map[string]struct{}, 1+len(svc.PoolPlatforms))
+		for _, p := range svc.GroupPlatformSet() {
+			set[p] = struct{}{}
 		}
-		entries, err := r.client.AccountGroup.Query().
-			Where(dbaccountgroup.AccountIDIn(accountIDs[start:end]...)).
-			Order(dbaccountgroup.ByAccountID(), dbaccountgroup.ByPriority()).
+		groups = append(groups, groupPlatforms{svc: svc, set: set})
+	}
+
+	for startIdx := 0; startIdx < len(accountIDs); startIdx += postgresParameterBatchSize {
+		endIdx := startIdx + postgresParameterBatchSize
+		if endIdx > len(accountIDs) {
+			endIdx = len(accountIDs)
+		}
+		accRows, err := r.client.Account.Query().
+			Where(dbaccount.IDIn(accountIDs[startIdx:endIdx]...)).
+			Select(dbaccount.FieldID, dbaccount.FieldPlatform).
 			All(ctx)
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		groupIDs := make([]int64, 0, len(entries))
-		for _, ag := range entries {
-			groupIDs = append(groupIDs, ag.GroupID)
-		}
-		groupMap, err := r.loadGroups(ctx, groupIDs)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-
-		for _, ag := range entries {
-			groupSvc := groupMap[ag.GroupID]
-			agSvc := service.AccountGroup{
-				AccountID: ag.AccountID,
-				GroupID:   ag.GroupID,
-				Priority:  ag.Priority,
-				CreatedAt: ag.CreatedAt,
-				Group:     groupSvc,
-			}
-			accountGroupsByAccount[ag.AccountID] = append(accountGroupsByAccount[ag.AccountID], agSvc)
-			groupIDsByAccount[ag.AccountID] = append(groupIDsByAccount[ag.AccountID], ag.GroupID)
-			if groupSvc != nil {
-				groupsByAccount[ag.AccountID] = append(groupsByAccount[ag.AccountID], groupSvc)
+		for _, acc := range accRows {
+			for _, g := range groups {
+				if _, ok := g.set[acc.Platform]; !ok {
+					continue
+				}
+				accountGroupsByAccount[acc.ID] = append(accountGroupsByAccount[acc.ID], service.AccountGroup{
+					AccountID: acc.ID,
+					GroupID:   g.svc.ID,
+					Group:     g.svc,
+				})
+				groupIDsByAccount[acc.ID] = append(groupIDsByAccount[acc.ID], g.svc.ID)
+				groupsByAccount[acc.ID] = append(groupsByAccount[acc.ID], g.svc)
 			}
 		}
 	}
@@ -3696,20 +3713,12 @@ func uniquePositiveInt64s(ids []int64) []int64 {
 }
 
 func (r *accountRepository) loadAccountGroupIDs(ctx context.Context, accountID int64) ([]int64, error) {
-	entries, err := r.client.AccountGroup.
-		Query().
-		Where(dbaccountgroup.AccountIDEQ(accountID)).
-		All(ctx)
+	_, groupIDs, _, err := r.loadAccountGroups(ctx, []int64{accountID})
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]int64, 0, len(entries))
-	for _, entry := range entries {
-		ids = append(ids, entry.GroupID)
-	}
-	return ids, nil
+	return groupIDs[accountID], nil
 }
-
 func mergeGroupIDs(a []int64, b []int64) []int64 {
 	seen := make(map[int64]struct{}, len(a)+len(b))
 	out := make([]int64, 0, len(a)+len(b))

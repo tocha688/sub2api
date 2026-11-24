@@ -38,6 +38,20 @@ type GroupRepository interface {
 	UpdateSortOrders(ctx context.Context, updates []GroupSortOrderUpdate) error
 }
 
+// GroupPoolPlatformStore 是 pool_platforms（分组成员按平台派生）的窄存储接口。
+// 生产实现是 *repository.groupRepository；做成窄接口是为了不让宽得多的
+// GroupRepository 再膨胀——几十个测试桩都要跟着补方法。
+type GroupPoolPlatformStore interface {
+	// ListAllIncludingDeleted 列出全部分组（含软删），供一次性迁移使用。
+	ListAllIncludingDeleted(ctx context.Context) ([]Group, error)
+	// DistinctBoundAccountPlatforms 返回该分组在 account_groups 里绑定的账号平台去重集合。
+	DistinctBoundAccountPlatforms(ctx context.Context, groupID int64) ([]string, error)
+	// UpdatePoolPlatforms 只更新分组的并入平台列表。
+	UpdatePoolPlatforms(ctx context.Context, groupID int64, platforms []string) error
+	// RemovePlatformFromAllPools 从所有分组的 pool_platforms 里清洗掉某平台（平台删除时用）。
+	RemovePlatformFromAllPools(ctx context.Context, platform string) error
+}
+
 type GroupDuplicateRepository interface {
 	// FindByDuplicateOperationID performs the read-only recovery lookup used
 	// after an ambiguous idempotency-store failure.

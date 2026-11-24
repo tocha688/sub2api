@@ -354,7 +354,7 @@ describe('EditAccountModal', () => {
     expect(payload.extra.openai_passthrough).toBe(true)
     expect(payload.extra.openai_passthrough_model_filter).toBe(true)
     expect(payload.credentials.model_mapping).toEqual({ 'gpt-5.2-2025-12-11': 'gpt-5.2-2025-12-11' })
-    expect(payload.group_ids).toEqual([17])
+    expect(payload.group_ids).toBeUndefined()
     wrapper.unmount()
   })
 
@@ -460,24 +460,12 @@ describe('EditAccountModal', () => {
 
     const wrapper = mountModal(account, true)
     await wrapper.setProps({ groups: [activeGroup] as any })
-    const selector = wrapper.get('[data-tour="account-form-groups"]')
-    expect(selector.findAll('input[type="checkbox"]').map(input => input.attributes('value')))
-      .toEqual(['1', '2'])
-    expect(selector.text()).toContain('Active group')
-    expect(selector.text()).not.toContain('Outdated name')
-    const pausedCheckbox = selector.get<HTMLInputElement>('input[value="2"]')
-    expect(pausedCheckbox.element.checked).toBe(true)
-
-    await pausedCheckbox.setValue(false)
-    expect(selector.get<HTMLInputElement>('input[value="2"]').element.checked).toBe(false)
-    await pausedCheckbox.setValue(true)
-    expect(pausedCheckbox.element.checked).toBe(true)
-    await pausedCheckbox.setValue(false)
+    // 分组成员按平台派生：编辑弹窗不再有分组选择器，也不提交 group_ids。
+    expect(wrapper.find('[data-tour="account-form-groups"]').exists()).toBe(false)
     await wrapper.get('form#edit-account-form').trigger('submit.prevent')
 
     expect(updateAccountMock).toHaveBeenCalledTimes(1)
-    expect(updateAccountMock.mock.calls[0]?.[1]?.group_ids).toEqual([1])
-    expect(account.group_ids).toEqual([1, 2])
+    expect(updateAccountMock.mock.calls[0]?.[1]?.group_ids).toBeUndefined()
   })
 
   it('reopening the same account rehydrates the OpenAI whitelist from props', async () => {
@@ -1257,12 +1245,11 @@ describe('EditAccountModal', () => {
 
     const wrapper = mountModal(account)
 
-    await wrapper.get('[data-testid="set-shadow-group"]').trigger('click')
     await wrapper.get('form#edit-account-form').trigger('submit.prevent')
 
     expect(updateAccountMock).toHaveBeenCalledTimes(1)
     const payload = updateAccountMock.mock.calls[0]?.[1]
-    expect(payload?.group_ids).toEqual([7])
+    expect(payload?.group_ids).toBeUndefined()
     expect(payload?.credentials).toEqual({
       model_mapping: {
         'gpt-5.3-codex-spark': 'gpt-5.3-codex-spark'

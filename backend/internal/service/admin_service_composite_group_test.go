@@ -113,54 +113,34 @@ func TestAdminService_UpdateCompositeGroupCopiesAccountsFromConcreteGroups(t *te
 	require.ElementsMatch(t, []int64{301, 302}, boundAccountIDs)
 }
 
-func TestAdminService_CreateAccountAllowsCompositeGroupAssignment(t *testing.T) {
-	accountRepo := &accountRepoStubForBulkUpdate{createID: 7}
-	groupRepo := &groupRepoStubForAdmin{
-		getByIDByID: map[int64]*Group{
-			99: {ID: 99, Platform: PlatformComposite},
-		},
-	}
-	svc := &adminServiceImpl{accountRepo: accountRepo, groupRepo: groupRepo}
-
-	account, err := svc.CreateAccount(context.Background(), &CreateAccountInput{
-		Name:                  "OpenAI account",
-		Platform:              PlatformOpenAI,
-		Type:                  AccountTypeAPIKey,
-		Concurrency:           1,
-		GroupIDs:              []int64{99},
-		SkipDefaultGroupBind:  true,
-		SkipMixedChannelCheck: true,
-	})
-
-	require.NoError(t, err)
-	require.Equal(t, int64(7), account.ID)
-	require.Equal(t, PlatformOpenAI, accountRepo.createAccount.Platform)
-	require.ElementsMatch(t, []int64{99}, accountRepo.bindGroupsByAccount[7])
-}
-
-func TestAdminService_UpdateAccountAllowsCompositeGroupAssignment(t *testing.T) {
+// 分组成员改为按平台派生后，group_ids 不再是事实源：创建/编辑带着它也应被接受并忽略，
+// 绝不能因为分组不存在或类型不匹配而失败（旧入口 grok/codex 导入仍会传这个字段）。
+func TestAdminService_AccountGroupIDsAreIgnored(t *testing.T) {
 	accountRepo := &accountRepoStubForBulkUpdate{
+		createID: 7,
 		getByIDAccounts: map[int64]*Account{
 			7: {ID: 7, Platform: PlatformGemini, Type: AccountTypeAPIKey, Status: StatusActive, Extra: map[string]any{}},
 		},
 	}
-	groupRepo := &groupRepoStubForAdmin{
-		getByIDByID: map[int64]*Group{
-			99: {ID: 99, Platform: PlatformComposite},
-		},
-	}
-	svc := &adminServiceImpl{accountRepo: accountRepo, groupRepo: groupRepo}
+	svc := &adminServiceImpl{accountRepo: accountRepo, groupRepo: &groupRepoStubForAdmin{}}
 	groupIDs := []int64{99}
 
-	account, err := svc.UpdateAccount(context.Background(), 7, &UpdateAccountInput{
-		GroupIDs:              &groupIDs,
-		SkipMixedChannelCheck: true,
+	created, err := svc.CreateAccount(context.Background(), &CreateAccountInput{
+		Name:     "OpenAI account",
+		Platform: PlatformOpenAI,
+		Type:     AccountTypeAPIKey,
+		GroupIDs: groupIDs,
 	})
-
 	require.NoError(t, err)
-	require.Equal(t, int64(7), account.ID)
+	require.Equal(t, int64(7), created.ID)
+	require.Equal(t, PlatformOpenAI, accountRepo.createAccount.Platform)
+	require.Empty(t, accountRepo.bindGroupsByAccount[7], "创建不再写 account_groups")
+
+	updated, err := svc.UpdateAccount(context.Background(), 7, &UpdateAccountInput{GroupIDs: &groupIDs})
+	require.NoError(t, err)
+	require.Equal(t, int64(7), updated.ID)
 	require.Len(t, accountRepo.updatedAccounts, 1)
-	require.ElementsMatch(t, []int64{99}, accountRepo.bindGroupsByAccount[7])
+	require.Empty(t, accountRepo.bindGroupsByAccount[7], "编辑不再写 account_groups")
 }
 
 func TestAdminService_CompositeModelsListCandidatesIncludeConcreteAccountMappings(t *testing.T) {

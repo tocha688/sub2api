@@ -29,6 +29,7 @@ type stubAdminService struct {
 	deletedGroupIDs                     []int64
 	guardedDeletedGroupIDs              []int64
 	deleteGroupIfEmptyErr               error
+	removedPoolPlatforms                []string
 	advancedGroupOperationCalls         int
 	lastListGroupsIsExclusive           *bool
 	createdProxies                      []*service.CreateProxyInput
@@ -403,6 +404,11 @@ func (s *stubAdminService) DeleteGroup(ctx context.Context, id int64) error {
 func (s *stubAdminService) DeleteGroupIfEmpty(ctx context.Context, id int64) error {
 	s.guardedDeletedGroupIDs = append(s.guardedDeletedGroupIDs, id)
 	return s.deleteGroupIfEmptyErr
+}
+
+func (s *stubAdminService) RemovePlatformFromGroupPools(ctx context.Context, platform string) error {
+	s.removedPoolPlatforms = append(s.removedPoolPlatforms, platform)
+	return nil
 }
 
 func (s *stubAdminService) GetGroupAPIKeys(ctx context.Context, groupID int64, page, pageSize int) ([]service.APIKey, int64, error) {

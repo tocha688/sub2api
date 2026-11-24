@@ -1060,6 +1060,16 @@ func PlatformContainsFold(v string) predicate.Group {
 	return predicate.Group(sql.FieldContainsFold(FieldPlatform, v))
 }
 
+// PoolPlatformsIsNil applies the IsNil predicate on the "pool_platforms" field.
+func PoolPlatformsIsNil() predicate.Group {
+	return predicate.Group(sql.FieldIsNull(FieldPoolPlatforms))
+}
+
+// PoolPlatformsNotNil applies the NotNil predicate on the "pool_platforms" field.
+func PoolPlatformsNotNil() predicate.Group {
+	return predicate.Group(sql.FieldNotNull(FieldPoolPlatforms))
+}
+
 // SubscriptionTypeEQ applies the EQ predicate on the "subscription_type" field.
 func SubscriptionTypeEQ(v string) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldSubscriptionType, v))

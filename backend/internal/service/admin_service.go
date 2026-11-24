@@ -54,6 +54,8 @@ type AdminService interface {
 	UpdateGroup(ctx context.Context, id int64, input *UpdateGroupInput) (*Group, error)
 	DeleteGroup(ctx context.Context, id int64) error
 	DeleteGroupIfEmpty(ctx context.Context, id int64) error
+	// RemovePlatformFromGroupPools 从所有分组的并入平台里清洗掉某平台（平台删除时调用）。
+	RemovePlatformFromGroupPools(ctx context.Context, platform string) error
 	ListCompositeRoutes(ctx context.Context, groupID int64) ([]CompositeModelRoute, error)
 	CreateCompositeRoute(ctx context.Context, groupID int64, input CompositeRouteInput) (*CompositeModelRoute, error)
 	UpdateCompositeRoute(ctx context.Context, groupID, routeID int64, input CompositeRouteInput) (*CompositeModelRoute, error)
@@ -237,10 +239,12 @@ type AdminBoundAuthIdentityChannel struct {
 }
 
 type CreateGroupInput struct {
-	Name                      string
-	Description               string
-	I18n                      GroupI18n // 名称与描述的界面语言译文
-	Platform                  string
+	Name        string
+	Description string
+	I18n        GroupI18n // 名称与描述的界面语言译文
+	Platform    string
+	// PoolPlatforms 并入分组的其他同网关平台；成员 = Platform + PoolPlatforms 的全部账号（派生）。
+	PoolPlatforms             []string
 	RateMultiplier            float64
 	IsExclusive               bool
 	SubscriptionType          string   // standard/subscription
@@ -320,10 +324,12 @@ type CreateGroupInput struct {
 }
 
 type UpdateGroupInput struct {
-	Name                      string
-	Description               *string
-	I18n                      *GroupI18n // nil 表示不修改；非 nil 整体替换
-	Platform                  string
+	Name        string
+	Description *string
+	I18n        *GroupI18n // nil 表示不修改；非 nil 整体替换
+	Platform    string
+	// PoolPlatforms 并入平台列表；nil 表示不修改，非 nil 整体替换（空切片 = 清空）。
+	PoolPlatforms             *[]string
 	RateMultiplier            *float64 // 使用指针以支持设置为0
 	IsExclusive               *bool
 	Status                    string

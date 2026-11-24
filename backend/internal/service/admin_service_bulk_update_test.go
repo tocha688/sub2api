@@ -199,10 +199,18 @@ func TestAdminService_BulkUpdateAccounts_RejectsRateChangeForSyncedAccounts(t *t
 }
 
 // TestAdminService_BulkUpdateAccounts_PartialFailureIDs 验证部分失败时 success_ids/failed_ids 正确。
-func TestAdminService_BulkUpdateAccounts_PartialFailureIDs(t *testing.T) {
+// 分组成员按平台派生后，批量更新的 group_ids 一律忽略：不再有「bind 失败」「缺 group 仓储报错」
+// 「混合渠道拦截」这些失败路径，账号本身更新成功即成功。
+func TestAdminService_BulkUpdateAccounts_IgnoresGroupIDs(t *testing.T) {
 	repo := &accountRepoStubForBulkUpdate{
 		bindGroupErrByID: map[int64]error{
 			2: errors.New("bind failed"),
+		},
+		getByIDsAccounts: []*Account{
+			{ID: 1, Platform: PlatformAntigravity},
+		},
+		listByGroupData: map[int64][]Account{
+			10: {{ID: 99, Platform: PlatformAnthropic}},
 		},
 	}
 	svc := &adminServiceImpl{
@@ -211,69 +219,16 @@ func TestAdminService_BulkUpdateAccounts_PartialFailureIDs(t *testing.T) {
 	}
 
 	groupIDs := []int64{10}
-	schedulable := false
 	input := &BulkUpdateAccountsInput{
-		AccountIDs:            []int64{1, 2, 3},
-		GroupIDs:              &groupIDs,
-		Schedulable:           &schedulable,
-		SkipMixedChannelCheck: true,
+		AccountIDs: []int64{1, 2, 3},
+		GroupIDs:   &groupIDs,
 	}
 
 	result, err := svc.BulkUpdateAccounts(context.Background(), input)
 	require.NoError(t, err)
-	require.Equal(t, 2, result.Success)
-	require.Equal(t, 1, result.Failed)
-	require.ElementsMatch(t, []int64{1, 3}, result.SuccessIDs)
-	require.ElementsMatch(t, []int64{2}, result.FailedIDs)
-	require.Len(t, result.Results, 3)
-}
-
-func TestAdminService_BulkUpdateAccounts_NilGroupRepoReturnsError(t *testing.T) {
-	repo := &accountRepoStubForBulkUpdate{}
-	svc := &adminServiceImpl{accountRepo: repo}
-
-	groupIDs := []int64{10}
-	input := &BulkUpdateAccountsInput{
-		AccountIDs: []int64{1},
-		GroupIDs:   &groupIDs,
-	}
-
-	result, err := svc.BulkUpdateAccounts(context.Background(), input)
-	require.Nil(t, result)
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "group repository not configured")
-}
-
-// TestAdminService_BulkUpdateAccounts_MixedChannelPreCheckBlocksOnExistingConflict verifies
-// that the global pre-check detects a conflict with existing group members and returns an
-// error before any DB write is performed.
-func TestAdminService_BulkUpdateAccounts_MixedChannelPreCheckBlocksOnExistingConflict(t *testing.T) {
-	repo := &accountRepoStubForBulkUpdate{
-		getByIDsAccounts: []*Account{
-			{ID: 1, Platform: PlatformAntigravity},
-		},
-		// Group 10 already contains an Anthropic account.
-		listByGroupData: map[int64][]Account{
-			10: {{ID: 99, Platform: PlatformAnthropic}},
-		},
-	}
-	svc := &adminServiceImpl{
-		accountRepo: repo,
-		groupRepo:   &groupRepoStubForAdmin{getByID: &Group{ID: 10, Name: "target-group"}},
-	}
-
-	groupIDs := []int64{10}
-	input := &BulkUpdateAccountsInput{
-		AccountIDs: []int64{1},
-		GroupIDs:   &groupIDs,
-	}
-
-	result, err := svc.BulkUpdateAccounts(context.Background(), input)
-	require.Nil(t, result)
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "mixed channel")
-	// No BindGroups should have been called since the check runs before any write.
-	require.Empty(t, repo.bindGroupsCalls)
+	require.Equal(t, 3, result.Success)
+	require.Empty(t, result.FailedIDs)
+	require.Empty(t, repo.bindGroupsCalls, "批量更新不再写 account_groups")
 }
 
 func TestAdminServiceBulkUpdateAccounts_ResolvesIDsFromFilters(t *testing.T) {

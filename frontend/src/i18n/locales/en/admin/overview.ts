@@ -983,6 +983,8 @@ export default {
       optionalDescription: 'Optional description',
       platformHint: 'Select the platform this group is associated with',
       platformNotEditable: 'Platform cannot be changed after creation',
+      poolPlatformsLabel: 'Pool these platforms',
+      poolPlatformsHint: 'Every key of the selected platforms automatically joins this group for scheduling. The primary platform above is always included.',
       saving: 'Saving...',
       noGroups: 'No groups yet',
       noGroupsDescription: 'Create a group to better manage API keys and rates.',

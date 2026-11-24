@@ -581,6 +581,8 @@ export interface Group {
   name: string
   description: string | null
   platform: GroupPlatform
+  /** 并入分组的其他同网关平台；成员 = 主平台 + 这些平台的全部账号（派生）。 */
+  pool_platforms?: string[]
   rate_multiplier: number
   rpm_limit?: number // Group-level RPM cap (0 = unlimited); overrides user-level rpm_limit when set
   max_reasoning_effort?: string // Anthropic/OpenAI reasoning ceiling; empty means unlimited
@@ -811,6 +813,7 @@ export interface CreateGroupRequest {
   description?: string | null
   i18n?: GroupI18n
   platform?: GroupPlatform
+  pool_platforms?: string[]
   rate_multiplier?: number
   is_exclusive?: boolean
   subscription_type?: SubscriptionType
@@ -879,6 +882,7 @@ export interface UpdateGroupRequest {
   description?: string | null
   i18n?: GroupI18n
   platform?: GroupPlatform
+  pool_platforms?: string[]
   rate_multiplier?: number
   is_exclusive?: boolean
   status?: 'active' | 'inactive'

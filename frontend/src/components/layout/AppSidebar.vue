@@ -784,7 +784,9 @@ const adminNavItems = computed((): NavItem[] => {
     { path: '/admin/dashboard', label: t('nav.dashboard'), icon: DashboardIcon },
     { path: '/admin/ops', label: t('nav.ops'), icon: ChartIcon, featureFlag: flagOpsMonitoring },
     { path: '/admin/users', label: t('nav.users'), icon: UsersIcon, hideInSimpleMode: true },
-    // 分组 = 价格与池化（第一 citizen）；渠道定价为可选高级能力，折叠收起。
+    // 分组 = 价格与池化（第一 citizen）。
+    // 渠道（Channel）概念已移除：定价上提到平台、聚合与映射由分组勾选平台承担。
+    // 渠道监控保留为运维入口（隐藏在 ops 下更合适，暂挂原路径）。
     { path: '/admin/groups', label: t('nav.groups'), icon: FolderIcon },
     {
       path: '/admin/channels',
@@ -792,6 +794,7 @@ const adminNavItems = computed((): NavItem[] => {
       icon: ChannelIcon,
       hideInSimpleMode: true,
       expandOnly: true,
+      featureFlag: () => false,
       children: [
         { path: '/admin/channels/pricing', label: t('nav.channelPricing'), icon: PriceTagIcon },
         { path: '/admin/channels/monitor', label: t('nav.channelMonitor'), icon: SignalIcon, featureFlag: flagChannelMonitor },

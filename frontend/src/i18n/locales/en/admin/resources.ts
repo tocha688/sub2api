@@ -129,6 +129,7 @@ export default {
         action: 'Add keys',
         title: 'Add keys to {name}',
         hint: 'One key per line. Paste all keys of this platform at once; accounts are numbered automatically.',
+        autoGroupHint: 'Keys automatically join every group that includes the {name} platform; no manual selection needed.',
         keysLabel: 'API keys',
         keysPlaceholder: 'nvapi-xxxx\nnvapi-yyyy\nnvapi-zzzz=20   ← append =N to set concurrency for that key',
         parsedCount: '{count} keys',

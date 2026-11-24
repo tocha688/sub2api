@@ -3,9 +3,9 @@
 package service
 
 import (
-	"slices"
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"

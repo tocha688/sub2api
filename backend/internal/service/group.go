@@ -16,11 +16,15 @@ type GroupCodexModelsManifestConfig = domain.GroupCodexModelsManifestConfig
 type ReasoningEffortMapping = domain.ReasoningEffortMapping
 
 type Group struct {
-	ID             int64
-	Name           string
-	Description    string
-	I18n           GroupI18n // 名称与描述的界面语言译文；缺失的语言沿用 Name/Description
-	Platform       string
+	ID          int64
+	Name        string
+	Description string
+	I18n        GroupI18n // 名称与描述的界面语言译文；缺失的语言沿用 Name/Description
+	Platform    string
+	// PoolPlatforms 是并入分组的其他同网关平台。分组成员 = Platform + PoolPlatforms
+	// 的全部账号——由调度按平台集合直接查询，不再落 account_groups。
+	// Platform 仍是主平台：协议路由与平台级字段（图片计费、manifest、利润控制）以它为准。
+	PoolPlatforms  []string
 	RateMultiplier float64
 	// 高峰时段倍率：peak_rate_enabled 为 true 且当前时刻处于 [PeakStart, PeakEnd) 时，
 	// token 计费倍率额外乘以 PeakRateMultiplier。详见 PeakMultiplierAt。
@@ -421,6 +425,55 @@ func NormalizeGroupPlatform(platform string) string {
 		return PlatformAnthropic
 	}
 	return platform
+}
+
+// NormalizePoolPlatformsList 仅做落库前的整理（去空、去重、保序），不做合法性校验；
+// 校验在 ValidatePoolPlatforms。repo 层写库前调用，nil 归一为空切片。
+func NormalizePoolPlatformsList(list []string) []string {
+	out := make([]string, 0, len(list))
+	seen := make(map[string]struct{}, len(list))
+	for _, p := range list {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if _, ok := seen[p]; ok {
+			continue
+		}
+		seen[p] = struct{}{}
+		out = append(out, p)
+	}
+	return out
+}
+
+// ValidatePoolPlatforms 校验分组的并入平台列表：
+//   - 必须是具体平台（自定义平台 OK，composite 不行——composite 的多平台语义由它自己的路由表表达）
+//   - 必须与主平台同网关（跨网关混池会让协议路由和计费基准失去意义）
+//   - 不能包含主平台自身
+func ValidatePoolPlatforms(primary string, pool []string) error {
+	primary = strings.TrimSpace(primary)
+	for _, p := range NormalizePoolPlatformsList(pool) {
+		if p == PlatformComposite {
+			return fmt.Errorf("pool platform %q: composite 平台不能并入分组", p)
+		}
+		if p == primary {
+			return fmt.Errorf("pool platform %q 与分组主平台相同，无需并入", p)
+		}
+		if !domain.SameGateway(p, primary) {
+			return fmt.Errorf("pool platform %q 与主平台 %q 不同网关，不能并入同一分组", p, primary)
+		}
+	}
+	return nil
+}
+
+// GroupPlatformSet 返回分组的完整平台集合：主平台 + 并入平台。调度、计数、
+// 模型列表等一切「这个分组能用哪些平台的账号/模型」的问题都以它为准。
+func (g *Group) GroupPlatformSet() []string {
+	if g == nil {
+		return nil
+	}
+	set := NormalizePoolPlatformsList(append([]string{g.Platform}, g.PoolPlatforms...))
+	return set
 }
 
 // ValidateProfitControlConfig 是分组利润控制配置的唯一校验来源，handler 与 service 层共用。

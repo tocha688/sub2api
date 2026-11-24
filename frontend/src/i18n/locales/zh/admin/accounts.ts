@@ -98,10 +98,11 @@ export default {
       notesPlaceholder: '请输入备注',
       notesHint: '备注可选',
       // Filter options
-      allPlatforms: '全部平台',
       allTypes: '全部类型',
       allStatus: '全部状态',
       allGroups: '全部分组',
+      platformOverview: '平台',
+      allPlatforms: '全部平台',
       ungroupedGroup: '未分配分组',
       oauthType: 'OAuth',
       // Schedulable toggle

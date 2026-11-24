@@ -517,98 +517,28 @@
             v-model="createForm.platform"
             :options="platformOptions"
             data-tour="group-form-platform"
-            @change="createForm.copy_accounts_from_group_ids = []"
+            @change="createForm.pool_platforms = []"
           />
           <p class="input-hint">{{ t("admin.groups.platformHint") }}</p>
         </div>
-        <!-- 从分组复制账号 -->
-        <div v-if="!authStore.isSimpleMode && copyAccountsGroupOptions.length > 0">
-          <div class="mb-1.5 flex items-center gap-1">
-            <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-              {{ t("admin.groups.copyAccounts.title") }}
-            </label>
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.copyAccounts.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <!-- 已选分组标签 -->
-          <div
-            v-if="createForm.copy_accounts_from_group_ids.length > 0"
-            class="flex flex-wrap gap-1.5 mb-2"
-          >
-            <span
-              v-for="groupId in createForm.copy_accounts_from_group_ids"
-              :key="groupId"
-              class="inline-flex items-center gap-1 rounded-full bg-primary-100 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
-            >
-              {{
-                copyAccountsGroupOptions.find((o) => o.value === groupId)
-                  ?.label || `#${groupId}`
-              }}
-              <button
-                type="button"
-                @click="
-                  createForm.copy_accounts_from_group_ids =
-                    createForm.copy_accounts_from_group_ids.filter(
-                      (id) => id !== groupId,
-                    )
-                "
-                class="ml-0.5 text-primary-500 hover:text-primary-700 dark:hover:text-primary-200"
-              >
-                <Icon name="x" size="xs" />
-              </button>
-            </span>
-          </div>
-          <!-- 分组选择下拉 -->
-          <select
-            class="input"
-            @change="
-              (e) => {
-                const val = Number((e.target as HTMLSelectElement).value);
-                if (
-                  val &&
-                  !createForm.copy_accounts_from_group_ids.includes(val)
-                ) {
-                  createForm.copy_accounts_from_group_ids.push(val);
-                }
-                (e.target as HTMLSelectElement).value = '';
-              }
-            "
-          >
-            <option value="">
-              {{ t("admin.groups.copyAccounts.selectPlaceholder") }}
-            </option>
-            <option
-              v-for="opt in copyAccountsGroupOptions"
+        <!-- 并入平台：分组勾选包含哪些平台，成员 = 这些平台 + 主平台的全部 Key（自动派生） -->
+        <div v-if="poolPlatformOptions(createForm.platform).length > 0">
+          <label class="input-label">{{ t("admin.groups.poolPlatformsLabel") }}</label>
+          <div class="flex flex-wrap gap-1.5" data-testid="group-form-pool-platforms">
+            <button
+              v-for="opt in poolPlatformOptions(createForm.platform)"
               :key="opt.value"
-              :value="opt.value"
-              :disabled="
-                createForm.copy_accounts_from_group_ids.includes(opt.value)
-              "
+              type="button"
+              class="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
+              :class="createForm.pool_platforms.includes(opt.value)
+                ? 'border-primary-500 bg-primary-100 text-primary-700 dark:border-primary-400 dark:bg-primary-900/30 dark:text-primary-300'
+                : 'border-gray-300 text-gray-600 hover:border-primary-400 dark:border-dark-500 dark:text-dark-300'"
+              @click="togglePoolPlatform(createForm.pool_platforms, opt.value)"
             >
               {{ opt.label }}
-            </option>
-          </select>
-          <p class="input-hint">{{ t("admin.groups.copyAccounts.hint") }}</p>
+            </button>
+          </div>
+          <p class="input-hint">{{ t("admin.groups.poolPlatformsHint") }}</p>
         </div>
         <template v-if="!authStore.isSimpleMode">
         <div>
@@ -2185,98 +2115,26 @@
           />
           <p class="input-hint">{{ t("admin.groups.platformNotEditable") }}</p>
         </div>
-        <template v-if="!authStore.isSimpleMode">
-        <!-- 从分组复制账号（编辑时） -->
-        <div v-if="copyAccountsGroupOptionsForEdit.length > 0">
-          <div class="mb-1.5 flex items-center gap-1">
-            <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-              {{ t("admin.groups.copyAccounts.title") }}
-            </label>
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.copyAccounts.tooltipEdit") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <!-- 已选分组标签 -->
-          <div
-            v-if="editForm.copy_accounts_from_group_ids.length > 0"
-            class="flex flex-wrap gap-1.5 mb-2"
-          >
-            <span
-              v-for="groupId in editForm.copy_accounts_from_group_ids"
-              :key="groupId"
-              class="inline-flex items-center gap-1 rounded-full bg-primary-100 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
-            >
-              {{
-                copyAccountsGroupOptionsForEdit.find((o) => o.value === groupId)
-                  ?.label || `#${groupId}`
-              }}
-              <button
-                type="button"
-                @click="
-                  editForm.copy_accounts_from_group_ids =
-                    editForm.copy_accounts_from_group_ids.filter(
-                      (id) => id !== groupId,
-                    )
-                "
-                class="ml-0.5 text-primary-500 hover:text-primary-700 dark:hover:text-primary-200"
-              >
-                <Icon name="x" size="xs" />
-              </button>
-            </span>
-          </div>
-          <!-- 分组选择下拉 -->
-          <select
-            class="input"
-            @change="
-              (e) => {
-                const val = Number((e.target as HTMLSelectElement).value);
-                if (
-                  val &&
-                  !editForm.copy_accounts_from_group_ids.includes(val)
-                ) {
-                  editForm.copy_accounts_from_group_ids.push(val);
-                }
-                (e.target as HTMLSelectElement).value = '';
-              }
-            "
-          >
-            <option value="">
-              {{ t("admin.groups.copyAccounts.selectPlaceholder") }}
-            </option>
-            <option
-              v-for="opt in copyAccountsGroupOptionsForEdit"
+        <!-- 并入平台：分组勾选包含哪些平台，成员 = 这些平台 + 主平台的全部 Key（自动派生） -->
+        <div v-if="poolPlatformOptions(editForm.platform).length > 0">
+          <label class="input-label">{{ t("admin.groups.poolPlatformsLabel") }}</label>
+          <div class="flex flex-wrap gap-1.5" data-testid="group-edit-pool-platforms">
+            <button
+              v-for="opt in poolPlatformOptions(editForm.platform)"
               :key="opt.value"
-              :value="opt.value"
-              :disabled="
-                editForm.copy_accounts_from_group_ids.includes(opt.value)
-              "
+              type="button"
+              class="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
+              :class="editForm.pool_platforms.includes(opt.value)
+                ? 'border-primary-500 bg-primary-100 text-primary-700 dark:border-primary-400 dark:bg-primary-900/30 dark:text-primary-300'
+                : 'border-gray-300 text-gray-600 hover:border-primary-400 dark:border-dark-500 dark:text-dark-300'"
+              @click="togglePoolPlatform(editForm.pool_platforms, opt.value)"
             >
               {{ opt.label }}
-            </option>
-          </select>
-          <p class="input-hint">
-            {{ t("admin.groups.copyAccounts.hintEdit") }}
-          </p>
+            </button>
+          </div>
+          <p class="input-hint">{{ t("admin.groups.poolPlatformsHint") }}</p>
         </div>
+        <template v-if="!authStore.isSimpleMode">
         <div>
           <label class="input-label">{{
             t("admin.groups.form.rateMultiplier")
@@ -4341,6 +4199,7 @@ import {
   CONCRETE_PLATFORM_OPTIONS,
   GROUP_PLATFORM_OPTIONS,
 } from "@/constants/platforms";
+import { getPlatformSpec, listPlatforms } from "@/constants/platformCatalog";
 import type { Column } from "@/components/common/types";
 import AppLayout from "@/components/layout/AppLayout.vue";
 import TablePageLayout from "@/components/layout/TablePageLayout.vue";
@@ -4802,42 +4661,21 @@ const invalidRequestFallbackOptionsForEdit = computed(() => {
   return options;
 });
 
-const canCopyAccountsFromGroup = (targetPlatform: GroupPlatform, sourcePlatform: GroupPlatform) =>
-  targetPlatform === "composite" || sourcePlatform === targetPlatform;
+/** 并入平台候选：与主平台同网关的具体平台（TypeSafe 除外，与后端 SameGateway 的排除一致）。 */
+const poolPlatformOptions = (platform: GroupPlatform) => {
+  if (!platform || platform === "composite") return []
+  const spec = getPlatformSpec(platform)
+  if (!spec) return []
+  return listPlatforms()
+    .filter((s) => s.id !== platform && s.id !== "typesafe" && s.gateway === spec.gateway)
+    .map((s) => ({ value: s.id, label: s.display_name || s.id }))
+}
 
-const copyAccountsGroupLabel = (g: AdminGroup) => {
-  const count = g.account_count || 0;
-  const platform = t("admin.groups.platforms." + g.platform, platformLabel(g.platform));
-  return `${g.name} - ${platform} (${t("admin.groups.accountsCount", { count })})`;
-};
-
-// 复制账号的源分组选项（创建时）- 相同平台；composite 分组可汇总各平台账号
-const copyAccountsGroupOptions = computed(() => {
-  const eligibleGroups = groups.value.filter(
-    (g) =>
-      canCopyAccountsFromGroup(createForm.platform, g.platform) &&
-      (g.account_count || 0) > 0,
-  );
-  return eligibleGroups.map((g) => ({
-    value: g.id,
-    label: copyAccountsGroupLabel(g),
-  }));
-});
-
-// 复制账号的源分组选项（编辑时）- 相同平台；composite 分组可汇总各平台账号，排除自身
-const copyAccountsGroupOptionsForEdit = computed(() => {
-  const currentId = editingGroup.value?.id;
-  const eligibleGroups = groups.value.filter(
-    (g) =>
-      canCopyAccountsFromGroup(editForm.platform, g.platform) &&
-      (g.account_count || 0) > 0 &&
-      g.id !== currentId,
-  );
-  return eligibleGroups.map((g) => ({
-    value: g.id,
-    label: copyAccountsGroupLabel(g),
-  }));
-});
+const togglePoolPlatform = (list: string[], id: string) => {
+  const idx = list.indexOf(id)
+  if (idx >= 0) list.splice(idx, 1)
+  else list.push(id)
+}
 
 const groups = ref<AdminGroup[]>([]);
 const loading = ref(false);
@@ -5068,7 +4906,7 @@ const createForm = reactive({
   // MCP XML 协议注入开关（仅 antigravity 平台）
   mcp_xml_inject: true,
   // 从分组复制账号
-  copy_accounts_from_group_ids: [] as number[],
+  pool_platforms: [] as string[],
   // 分组级 RPM 限制（每用户每分钟最大请求数；0 = 不限制）
   rpm_limit: 0 as number,
   max_reasoning_effort: "",
@@ -5437,7 +5275,7 @@ const editForm = reactive({
   // MCP XML 协议注入开关（仅 antigravity 平台）
   mcp_xml_inject: true,
   // 从分组复制账号
-  copy_accounts_from_group_ids: [] as number[],
+  pool_platforms: [] as string[],
   // 分组级 RPM 限制（每用户每分钟最大请求数；0 = 不限制）
   rpm_limit: 0 as number,
   max_reasoning_effort: "",
@@ -5896,7 +5734,7 @@ const closeCreateModal = () => {
   createForm.require_privacy_set = false;
   createForm.supported_model_scopes = ["claude", "gemini_text", "gemini_image"];
   createForm.mcp_xml_inject = true;
-  createForm.copy_accounts_from_group_ids = [];
+  createForm.pool_platforms = [];
   createForm.rpm_limit = 0;
   createForm.max_reasoning_effort = "";
   createForm.max_reasoning_effort_over_limit = reasoningEffortOverLimitDowngrade;
@@ -6216,7 +6054,7 @@ const handleEdit = async (group: AdminGroup) => {
     "gemini_image",
   ];
   editForm.mcp_xml_inject = group.mcp_xml_inject ?? true;
-  editForm.copy_accounts_from_group_ids = []; // 复制账号字段每次编辑时重置为空
+  editForm.pool_platforms = [...(group.pool_platforms ?? [])];
   editForm.rpm_limit = group.rpm_limit ?? 0;
   editForm.max_reasoning_effort = normalizeReasoningEffortForPlatform(
     group.platform,
@@ -6272,7 +6110,7 @@ const closeEditModal = () => {
   editForm.reasoning_effort_mappings = [];
   editReasoningEffortPolicyRef.value?.resetValidation();
   editModelRoutingRules.value = [];
-  editForm.copy_accounts_from_group_ids = [];
+  editForm.pool_platforms = [];
   editForm.peak_rate_enabled = false;
   editForm.peak_start = "";
   editForm.peak_end = "";

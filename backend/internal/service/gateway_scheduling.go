@@ -5,9 +5,9 @@ package service
 // 无任何行为变更。
 
 import (
-	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"context"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"log/slog"
 	mathrand "math/rand"
 	"sort"

@@ -8,6 +8,8 @@ package main
 
 import (
 	"context"
+	"log/slog"
+
 	"github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
@@ -55,6 +57,11 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	proxyRepository := repository.NewProxyRepository(client, db)
 	settingService := service.ProvideSettingService(scopedAdminKeyRepository, settingRepository, groupRepository, proxyRepository, configConfig)
 	customPlatformRegistry := service.ProvideCustomPlatformRegistry(settingRepository)
+	// 分组成员模型迁移：从旧 account_groups 绑定反推分组并入的平台（一次性，幂等）。
+	poolStore, _ := groupRepository.(service.GroupPoolPlatformStore)
+	if err := service.NewGroupPoolPlatformsMigrator(settingRepository, poolStore).Run(context.Background()); err != nil {
+		slog.Warn("pool platforms migration failed; group membership stays derived but legacy bindings may be stale", "error", err)
+	}
 	emailCache := repository.NewEmailCache(redisClient)
 	emailService := service.NewEmailService(settingRepository, emailCache)
 	turnstileVerifier := repository.NewTurnstileVerifier()

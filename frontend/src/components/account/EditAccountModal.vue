@@ -3339,14 +3339,6 @@
         </div>
       </div>
 
-      <!-- Group Selection - 仅标准模式显示 -->
-      <GroupSelector
-        v-model="form.group_ids"
-        :groups="selectableGroups"
-        :platform="account?.platform"
-        :mixed-scheduling="mixedScheduling"
-        data-tour="account-form-groups"
-      />
 
     </form>
 
@@ -3412,7 +3404,6 @@ import type {
   Account,
   Proxy,
   AdminGroup,
-  Group,
   CheckMixedChannelResponse,
   OpenAICompactMode,
   OpenAIResponsesMode,
@@ -3441,7 +3432,6 @@ import Toggle from '@/components/common/Toggle.vue'
 import Icon from '@/components/icons/Icon.vue'
 import ProxySelector from '@/components/common/ProxySelector.vue'
 import ProxyAdBanner from '@/components/common/ProxyAdBanner.vue'
-import GroupSelector from '@/components/common/GroupSelector.vue'
 import ModelWhitelistSelector from '@/components/account/ModelWhitelistSelector.vue'
 import GrokModelDiagnosticsPanel from '@/components/account/GrokModelDiagnosticsPanel.vue'
 import QuotaLimitCard from '@/components/account/QuotaLimitCard.vue'
@@ -3539,23 +3529,16 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const browserTimeZone = getBrowserTimeZone()
 
-const selectableGroups = computed(() => {
-  const groups = new Map<number, Group>(props.groups.map(group => [group.id, group]))
-  const assignedIds = new Set(props.account?.group_ids ?? [])
-  for (const group of props.account?.groups ?? []) {
-    if (assignedIds.has(group.id) && !groups.has(group.id)) {
-      groups.set(group.id, group)
-    }
-  }
-  return Array.from(groups.values())
-})
-
 // Spark 影子账号(parent_account_id 非空):代理恒继承母账号,不可独立编辑(外审 B/P1),
 // 故隐藏代理选择器。
 const isSparkShadow = computed(() => props.account?.parent_account_id != null)
 
 const hideAccountLongContextBilling = computed(() => {
-  return allSelectedGroupsEnableLongContextPricing(form.group_ids, props.groups)
+  // 分组成员按平台派生：账号属于「包含其平台」的所有分组（主平台或并入平台）。
+  const derivedGroupIds = props.groups
+    .filter((g) => g.platform === props.account?.platform || (g.pool_platforms ?? []).includes(props.account?.platform ?? ''))
+    .map((g) => g.id)
+  return allSelectedGroupsEnableLongContextPricing(derivedGroupIds, props.groups)
 })
 
 const handleOllamaCloudUsageUpdated = (state: OllamaCloudUsageState) => {
@@ -4526,7 +4509,6 @@ const form = reactive({
   priority: 1,
   rate_multiplier: 1,
   status: 'active' as 'active' | 'inactive' | 'error',
-  group_ids: [] as number[],
   expires_at: null as number | null
 })
 
@@ -4636,7 +4618,6 @@ const syncFormFromAccount = (newAccount: Account | null) => {
   form.status = (newAccount.status === 'active' || newAccount.status === 'inactive' || newAccount.status === 'error')
     ? newAccount.status
     : 'active'
-  form.group_ids = newAccount.group_ids || []
   form.expires_at = newAccount.expires_at ?? null
 
   // Load intercept warmup requests setting (applies to all account types)
@@ -5567,7 +5548,7 @@ const ensureAntigravityMixedChannelConfirmed = async (onConfirm: () => Promise<v
   try {
     const result = await adminAPI.accounts.checkMixedChannelRisk({
       platform: props.account.platform,
-      group_ids: form.group_ids,
+      group_ids: [],
       account_id: props.account.id
     })
     if (!result.has_risk) {

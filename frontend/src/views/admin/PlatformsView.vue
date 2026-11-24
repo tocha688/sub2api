@@ -447,7 +447,7 @@
       :platform-name="addKeysPlatform?.display_name ?? ''"
       :platform="addKeysPlatform"
       :start-index="(addKeysPlatform?.account_count ?? 0) + 1"
-      :groups="addKeysGroupOptions"
+      :default-group-id="addKeysDefaultGroupId"
       @close="addKeysVisible = false"
       @added="load"
       @create-key="goCreateKey"
@@ -546,7 +546,7 @@ import {
 import { adminAPI } from '@/api/admin'
 import type { CustomPlatform } from '@/api/admin/platforms'
 import type { ChannelModelPricing } from '@/api/admin/channels'
-import { setPlatformCatalog, sameGatewayPlatform } from '@/constants/platformCatalog'
+import { setPlatformCatalog } from '@/constants/platformCatalog'
 import { useAppStore } from '@/stores/app'
 
 const { t } = useI18n()
@@ -1009,24 +1009,8 @@ async function handleDelete(platform: CustomPlatform) {
  */
 const addKeysVisible = ref(false)
 const addKeysPlatform = ref<CustomPlatform | null>(null)
-const addKeysGroups = ref<Array<{ id: number; name: string; rate_multiplier: number }>>([])
-
-/**
- * 可选分组：与该平台同网关的分组都可挂（同网关池化），所以 nvidia 的 key
- * 既能进自己的默认组，也能进 openai 的「英伟达」归集池。
- */
-const addKeysGroupOptions = computed(() => {
-  const platform = addKeysPlatform.value?.id ?? ''
-  return addKeysGroups.value.filter((g) => {
-    const meta = g as unknown as { platform?: string }
-    if (meta.platform && meta.platform !== 'composite' && !sameGatewayPlatform(meta.platform, platform)) {
-      return false
-    }
-    // 别的平台自己的默认分组后端不允许挂（见 rejectForeignAccountsInDefaultGroups），
-    // 列出来只会让人选错；归集池和本平台的默认组照常可选。
-    return meta.platform === platform || g.name !== `${meta.platform}-default`
-  })
-})
+/** 该平台默认分组的 ID：只用于「去创建 API 密钥」跳转预选。 */
+const addKeysDefaultGroupId = ref<number | null>(null)
 
 /**
  * 添加 Key 之后的下一步：带着本平台默认分组去「API 密钥」页，建 Key 弹窗会自动
@@ -1042,19 +1026,14 @@ function goCreateKey(groupId: number | null) {
 
 async function openAddKeys(platform: CustomPlatform) {
   addKeysPlatform.value = platform
-  // 先清掉上一个平台的分组列表，避免弹窗第一帧用旧列表选中旧分组。
-  addKeysGroups.value = []
+  addKeysDefaultGroupId.value = null
   addKeysVisible.value = true
   try {
-    const list = await adminAPI.groups.getAll()
-    addKeysGroups.value = list.map((g) => ({
-      id: g.id,
-      name: g.name,
-      rate_multiplier: g.rate_multiplier,
-      platform: g.platform
-    })) as Array<{ id: number; name: string; rate_multiplier: number }>
+    // 分组成员已按平台派生；这里只找本平台的默认分组 ID，供「去创建 API 密钥」预选。
+    const list = await adminAPI.groups.getByPlatform(platform.id)
+    addKeysDefaultGroupId.value = list.find((g) => g.name === `${platform.id}-default`)?.id ?? null
   } catch {
-    addKeysGroups.value = []
+    addKeysDefaultGroupId.value = null
   }
 }
 

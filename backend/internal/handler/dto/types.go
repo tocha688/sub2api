@@ -91,13 +91,16 @@ type APIKey struct {
 }
 
 type Group struct {
-	ID             int64   `json:"id"`
-	Name           string  `json:"name"`
-	Description    string  `json:"description"`
-	Platform       string  `json:"platform"`
-	RateMultiplier float64 `json:"rate_multiplier"`
-	IsExclusive    bool    `json:"is_exclusive"`
-	Status         string  `json:"status"`
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Platform    string `json:"platform"`
+	// PoolPlatforms 并入分组的其他同网关平台；成员 = 主平台 + 这些平台的全部账号（派生）。
+	// 用户侧也会用到：模型列表按它求并集。
+	PoolPlatforms  []string `json:"pool_platforms"`
+	RateMultiplier float64  `json:"rate_multiplier"`
+	IsExclusive    bool     `json:"is_exclusive"`
+	Status         string   `json:"status"`
 
 	// I18n 名称与描述的各语言译文。只有管理端输出；用户侧接口经 Localized 把
 	// name/description 换成请求语言的版本后清空本字段。

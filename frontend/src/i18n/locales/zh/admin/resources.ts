@@ -129,6 +129,7 @@ export default {
         action: '添加 Key',
         title: '给 {name} 添加 Key',
         hint: '每行一个 Key。同一平台的多把 Key 一起粘贴即可，账号名自动编号。',
+        autoGroupHint: 'Key 会自动进入「{name}」平台的所有分组，无需手动选择。',
         keysLabel: 'API Key 列表',
         keysPlaceholder: 'nvapi-xxxx\nnvapi-yyyy\nnvapi-zzzz=20   ← 末尾加 =数字 可单独指定这把的并发',
         parsedCount: '共 {count} 个 Key',

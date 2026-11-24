@@ -22098,6 +22098,8 @@ type GroupMutation struct {
 	status                                  *string
 	duplicate_operation_id                  *string
 	platform                                *string
+	pool_platforms                          *[]string
+	appendpool_platforms                    []string
 	subscription_type                       *string
 	daily_limit_usd                         *float64
 	adddaily_limit_usd                      *float64
@@ -22919,6 +22921,71 @@ func (m *GroupMutation) OldPlatform(ctx context.Context) (v string, err error) {
 // ResetPlatform resets all changes to the "platform" field.
 func (m *GroupMutation) ResetPlatform() {
 	m.platform = nil
+}
+
+// SetPoolPlatforms sets the "pool_platforms" field.
+func (m *GroupMutation) SetPoolPlatforms(s []string) {
+	m.pool_platforms = &s
+	m.appendpool_platforms = nil
+}
+
+// PoolPlatforms returns the value of the "pool_platforms" field in the mutation.
+func (m *GroupMutation) PoolPlatforms() (r []string, exists bool) {
+	v := m.pool_platforms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPoolPlatforms returns the old "pool_platforms" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldPoolPlatforms(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPoolPlatforms is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPoolPlatforms requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPoolPlatforms: %w", err)
+	}
+	return oldValue.PoolPlatforms, nil
+}
+
+// AppendPoolPlatforms adds s to the "pool_platforms" field.
+func (m *GroupMutation) AppendPoolPlatforms(s []string) {
+	m.appendpool_platforms = append(m.appendpool_platforms, s...)
+}
+
+// AppendedPoolPlatforms returns the list of values that were appended to the "pool_platforms" field in this mutation.
+func (m *GroupMutation) AppendedPoolPlatforms() ([]string, bool) {
+	if len(m.appendpool_platforms) == 0 {
+		return nil, false
+	}
+	return m.appendpool_platforms, true
+}
+
+// ClearPoolPlatforms clears the value of the "pool_platforms" field.
+func (m *GroupMutation) ClearPoolPlatforms() {
+	m.pool_platforms = nil
+	m.appendpool_platforms = nil
+	m.clearedFields[group.FieldPoolPlatforms] = struct{}{}
+}
+
+// PoolPlatformsCleared returns if the "pool_platforms" field was cleared in this mutation.
+func (m *GroupMutation) PoolPlatformsCleared() bool {
+	_, ok := m.clearedFields[group.FieldPoolPlatforms]
+	return ok
+}
+
+// ResetPoolPlatforms resets all changes to the "pool_platforms" field.
+func (m *GroupMutation) ResetPoolPlatforms() {
+	m.pool_platforms = nil
+	m.appendpool_platforms = nil
+	delete(m.clearedFields, group.FieldPoolPlatforms)
 }
 
 // SetSubscriptionType sets the "subscription_type" field.
@@ -26032,7 +26099,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 69)
+	fields := make([]string, 0, 70)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -26077,6 +26144,9 @@ func (m *GroupMutation) Fields() []string {
 	}
 	if m.platform != nil {
 		fields = append(fields, group.FieldPlatform)
+	}
+	if m.pool_platforms != nil {
+		fields = append(fields, group.FieldPoolPlatforms)
 	}
 	if m.subscription_type != nil {
 		fields = append(fields, group.FieldSubscriptionType)
@@ -26278,6 +26348,8 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.DuplicateOperationID()
 	case group.FieldPlatform:
 		return m.Platform()
+	case group.FieldPoolPlatforms:
+		return m.PoolPlatforms()
 	case group.FieldSubscriptionType:
 		return m.SubscriptionType()
 	case group.FieldDailyLimitUsd:
@@ -26425,6 +26497,8 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldDuplicateOperationID(ctx)
 	case group.FieldPlatform:
 		return m.OldPlatform(ctx)
+	case group.FieldPoolPlatforms:
+		return m.OldPoolPlatforms(ctx)
 	case group.FieldSubscriptionType:
 		return m.OldSubscriptionType(ctx)
 	case group.FieldDailyLimitUsd:
@@ -26646,6 +26720,13 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetPlatform(v)
+		return nil
+	case group.FieldPoolPlatforms:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPoolPlatforms(v)
 		return nil
 	case group.FieldSubscriptionType:
 		v, ok := value.(string)
@@ -27391,6 +27472,9 @@ func (m *GroupMutation) ClearedFields() []string {
 	if m.FieldCleared(group.FieldDuplicateOperationID) {
 		fields = append(fields, group.FieldDuplicateOperationID)
 	}
+	if m.FieldCleared(group.FieldPoolPlatforms) {
+		fields = append(fields, group.FieldPoolPlatforms)
+	}
 	if m.FieldCleared(group.FieldDailyLimitUsd) {
 		fields = append(fields, group.FieldDailyLimitUsd)
 	}
@@ -27470,6 +27554,9 @@ func (m *GroupMutation) ClearField(name string) error {
 		return nil
 	case group.FieldDuplicateOperationID:
 		m.ClearDuplicateOperationID()
+		return nil
+	case group.FieldPoolPlatforms:
+		m.ClearPoolPlatforms()
 		return nil
 	case group.FieldDailyLimitUsd:
 		m.ClearDailyLimitUsd()
@@ -27580,6 +27667,9 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldPlatform:
 		m.ResetPlatform()
+		return nil
+	case group.FieldPoolPlatforms:
+		m.ResetPoolPlatforms()
 		return nil
 	case group.FieldSubscriptionType:
 		m.ResetSubscriptionType()
