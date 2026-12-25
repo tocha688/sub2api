@@ -613,6 +613,25 @@ export default {
     }
   },
 
+  // Platform Status (user-facing, passive probing)
+  platformStatus: {
+    title: '平台状态',
+    description: '基于用户真实请求结果自动统计的平台运行状态（被动探测，无需主动探测）',
+    empty: '暂无平台状态数据',
+    loadError: '加载平台状态失败',
+    successRate: '成功率',
+    avgLatency: '平均延迟',
+    requests: '成功 / 总数',
+    lastRequest: '最近请求',
+    lastError: '最近错误',
+    state: {
+      operational: '正常',
+      degraded: '部分异常',
+      down: '异常',
+      unknown: '暂无数据'
+    }
+  },
+
   // Available Channels (user-facing)
   availableChannels: {
     title: '可用渠道',

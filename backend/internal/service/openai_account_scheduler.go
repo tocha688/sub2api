@@ -2560,6 +2560,23 @@ func (s *OpenAIGatewayService) ReportOpenAIAccountScheduleResult(account *Accoun
 		return false
 	}
 	accountID := account.ID
+	// 被动探测：把本次用户请求的上游结果记为平台状态（成功/失败、延迟、错误码）。
+	{
+		statusCode := 0
+		errMsg := ""
+		if !success && len(observedErr) > 0 && observedErr[0] != nil {
+			errMsg = observedErr[0].Error()
+			var failoverErr *UpstreamFailoverError
+			if errors.As(observedErr[0], &failoverErr) {
+				statusCode = failoverErr.StatusCode
+			}
+		}
+		var latencyMs int64
+		if firstTokenMs != nil {
+			latencyMs = int64(*firstTokenMs)
+		}
+		RecordPlatformStatus(account.Platform, success, latencyMs, statusCode, errMsg)
+	}
 	healthTripped := false
 	if s != nil && s.rateLimitService != nil {
 		if success {

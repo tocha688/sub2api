@@ -833,6 +833,8 @@ func ProvideSettingService(scopedKeys ScopedAdminKeyRepository, settingRepo Sett
 	claude.SetCLIVersionResolver(func() string {
 		return svc.GetClaudeCodeClientVersion(context.Background())
 	})
+	// 平台状态被动探测：加载上次快照并开始定时落库。
+	InitPlatformStatusTracker(settingRepo)
 	return svc
 }
 

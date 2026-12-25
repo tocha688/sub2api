@@ -30,6 +30,12 @@ func NewChannelMonitorUserHandler(
 	}
 }
 
+// PlatformStatus 返回各平台基于用户请求被动探测的实时状态。
+// GET /api/v1/platform-status
+func (h *ChannelMonitorUserHandler) PlatformStatus(c *gin.Context) {
+	response.Success(c, gin.H{"items": service.SnapshotPlatformStatus()})
+}
+
 // featureEnabled 返回当前渠道监控功能是否开启。
 // settingService 为 nil（测试场景）视为启用。
 func (h *ChannelMonitorUserHandler) featureEnabled(c *gin.Context) bool {

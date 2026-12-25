@@ -608,6 +608,25 @@ export default {
     }
   },
 
+  // Platform Status (user-facing, passive probing)
+  platformStatus: {
+    title: 'Platform Status',
+    description: 'Platform health derived from real user request results (passive probing)',
+    empty: 'No platform status data yet',
+    loadError: 'Failed to load platform status',
+    successRate: 'Success rate',
+    avgLatency: 'Avg latency',
+    requests: 'Success / total',
+    lastRequest: 'Last request',
+    lastError: 'Last error',
+    state: {
+      operational: 'Operational',
+      degraded: 'Degraded',
+      down: 'Down',
+      unknown: 'No data'
+    }
+  },
+
   // Available Channels (user-facing)
   availableChannels: {
     title: 'Available Channels',

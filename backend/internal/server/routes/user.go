@@ -142,6 +142,9 @@ func RegisterUserRoutes(
 			subscriptions.GET("/summary", h.Subscription.GetSummary)
 		}
 
+		// 平台状态（被动探测：基于用户请求结果，无需主动探测）
+		authenticated.GET("/platform-status", h.ChannelMonitor.PlatformStatus)
+
 		// 渠道监控（用户只读）
 		monitors := authenticated.Group("/channel-monitors")
 		{
