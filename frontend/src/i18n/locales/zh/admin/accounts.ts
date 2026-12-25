@@ -17,6 +17,26 @@ export default {
         failed: '批量替换失败',
         selectFirst: '请先勾选要替换 Key 的账号'
       },
+      keyTest: {
+        menu: '一键测试全部 Key',
+        title: '一键测试全部 Key',
+        progress: '测试中 {done}/{total}',
+        summary: '共 {total} 个：正常 {passed}，失败 {failed}，超时 {timedOut}',
+        runningHint: '正在逐个向上游发送最小请求测试 Key，完成后自动刷新结果。',
+        jobFailed: '测试任务失败',
+        startFailed: '启动测试失败',
+        starting: '正在启动测试…',
+        account: '账号',
+        platform: '平台',
+        status: '状态',
+        latency: '延迟',
+        detail: '详情',
+        stateOk: '正常',
+        stateTimeout: '超时',
+        stateFailed: '失败',
+        allPassed: '全部 {count} 个 Key 正常',
+        someFailed: '测试完成：正常 {passed}，失败 {failed}，超时 {timedOut}'
+      },
       cleanupFailedAuth: {
         menu: '一键清理 401 失败 Key',
         title: '清理 401 失败 Key',

@@ -7,6 +7,7 @@
             v-model:searchQuery="params.search"
             :filters="params"
             :groups="groups"
+            :platform-options="platformFilterOptions"
             @update:filters="(newFilters) => Object.assign(params, newFilters)"
             @change="debouncedReload"
             @update:searchQuery="debouncedReload"
@@ -104,6 +105,12 @@
                           <Icon name="trash" size="sm" />
                         </span>
                         <span class="flex-1 text-left">{{ t('admin.accounts.cleanupFailedAuth.menu') }}</span>
+                      </button>
+                      <button class="account-tools-menu-item" data-testid="test-all-keys" @click="openKeyTest">
+                        <span class="account-tools-menu-icon bg-teal-50 text-teal-600 dark:bg-teal-900/30 dark:text-teal-300">
+                          <Icon name="check" size="sm" />
+                        </span>
+                        <span class="flex-1 text-left">{{ t('admin.accounts.keyTest.menu') }}</span>
                       </button>
                       <button class="account-tools-menu-item" @click="openBatchReplaceKeys">
                         <span class="account-tools-menu-icon bg-sky-50 text-sky-600 dark:bg-sky-900/30 dark:text-sky-300">
@@ -206,7 +213,7 @@
             {{ t('admin.accounts.allPlatforms') }}
           </button>
           <button
-            v-for="opt in CONCRETE_PLATFORM_OPTIONS"
+            v-for="opt in platformFilterOptions"
             :key="opt.value"
             type="button"
             class="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
@@ -507,6 +514,7 @@
     <TempUnschedStatusModal :show="showTempUnsched" :account="tempUnschedAcc" @close="showTempUnsched = false" @reset="handleTempUnschedReset" />
     <ConfirmDialog :show="showDeleteDialog" :title="t('admin.accounts.deleteAccount')" :message="t('admin.accounts.deleteConfirm', { name: deletingAcc?.name })" :confirm-text="t('common.delete')" :cancel-text="t('common.cancel')" :danger="true" @confirm="confirmDelete" @cancel="showDeleteDialog = false" />
     <ConfirmDialog :show="showCreateShadowDialog" :title="t('admin.accounts.createSparkShadow')" :message="t('admin.accounts.createSparkShadowConfirm', { name: creatingShadowAcc?.name })" @confirm="confirmCreateSparkShadow" @cancel="showCreateShadowDialog = false" />
+    <AccountKeyTestModal :show="showKeyTestDialog" @close="showKeyTestDialog = false" />
     <ConfirmDialog :show="showCleanupFailedAuthDialog" :title="t('admin.accounts.cleanupFailedAuth.title')" :message="t('admin.accounts.cleanupFailedAuth.confirm')" :confirm-text="t('admin.accounts.cleanupFailedAuth.confirmButton')" :cancel-text="t('common.cancel')" :danger="true" @confirm="confirmCleanupFailedAuth" @cancel="showCleanupFailedAuthDialog = false" />
     <ConfirmDialog :show="showExportDataDialog" :title="t('admin.accounts.dataExport')" :message="t('admin.accounts.dataExportConfirmMessage')" :confirm-text="t('admin.accounts.dataExportConfirm')" :cancel-text="t('common.cancel')" @confirm="handleExportData" @cancel="showExportDataDialog = false">
       <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
@@ -540,6 +548,7 @@ import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { SyncFromCrsModal, TempUnschedStatusModal, BatchReplaceKeysModal } from '@/components/account'
+import AccountKeyTestModal from '@/components/account/AccountKeyTestModal.vue'
 import AccountTableActions from '@/components/admin/account/AccountTableActions.vue'
 import AccountTableFilters from '@/components/admin/account/AccountTableFilters.vue'
 import AccountBulkActionsBar from '@/components/admin/account/AccountBulkActionsBar.vue'
@@ -576,6 +585,22 @@ const appStore = useAppStore()
 const authStore = useAuthStore()
 
 const proxies = ref<AccountProxy[]>([])
+// 平台筛选只展示平台管理里真实存在的平台（自定义平台），不再列出内置平台。
+const platformFilterOptions = ref<Array<{ value: string; label: string }>>(
+  CONCRETE_PLATFORM_OPTIONS.map((option) => ({ value: option.value, label: option.label }))
+)
+
+async function loadPlatformFilterOptions() {
+  try {
+    const platforms = await adminAPI.platforms.list()
+    platformFilterOptions.value = platforms.map((platform) => ({
+      value: platform.id,
+      label: platform.display_name || platform.id
+    }))
+  } catch {
+    // 拉取失败时保留平台清单兜底，避免筛选区空白。
+  }
+}
 const groups = ref<AdminGroup[]>([])
 const groupsByID = computed(() => new Map(groups.value.map(group => [group.id, group])))
 const accountGroupsForRow = (account: Pick<AccountListItem, 'group_ids'>): AdminGroup[] => {
@@ -588,6 +613,7 @@ const dataTableRef = ref<InstanceType<typeof DataTable> | null>(null)
 const showSync = ref(false)
 const showImportData = ref(false)
 const showCleanupFailedAuthDialog = ref(false)
+const showKeyTestDialog = ref(false)
 const showBatchReplaceKeys = ref(false)
 const showExportDataDialog = ref(false)
 const includeProxyOnExport = ref(true)
@@ -1398,6 +1424,7 @@ const isAnyModalOpen = computed(() => {
     showSync.value ||
     showImportData.value ||
     showCleanupFailedAuthDialog.value ||
+    showKeyTestDialog.value ||
     showExportDataDialog.value ||
     showTempUnsched.value ||
     showDeleteDialog.value ||
@@ -1577,6 +1604,11 @@ const openImportData = () => {
 const openCleanupFailedAuth = () => {
   closeAccountToolsDropdown()
   showCleanupFailedAuthDialog.value = true
+}
+
+const openKeyTest = () => {
+  closeAccountToolsDropdown()
+  showKeyTestDialog.value = true
 }
 
 const confirmCleanupFailedAuth = async () => {
@@ -2558,6 +2590,7 @@ onMounted(async () => {
 
   load()
   loadUpstreamBillingProbeGlobalState()
+  void loadPlatformFilterOptions()
   const [proxiesResult, groupsResult] = await Promise.allSettled([
     adminAPI.proxies.getAll(),
     adminAPI.groups.getAll()

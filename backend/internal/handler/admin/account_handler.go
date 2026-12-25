@@ -69,6 +69,65 @@ type AccountHandler struct {
 	ollamaCloudUsage        *service.OllamaCloudUsageService
 	cfg                     *config.Config
 	opencodeGoUsage         *service.OpenCodeGoUsageService
+	// accountKeyTestJobs 是「一键测试全部 Key」后台任务表（惰性初始化）。
+	accountKeyTestJobs     *service.AccountKeyTestJobs
+	accountKeyTestJobsOnce sync.Once
+}
+
+// keyTestJobs 返回批量 Key 测试任务表（首次使用时创建）。
+func (h *AccountHandler) keyTestJobs() *service.AccountKeyTestJobs {
+	h.accountKeyTestJobsOnce.Do(func() {
+		h.accountKeyTestJobs = service.NewAccountKeyTestJobs()
+	})
+	return h.accountKeyTestJobs
+}
+
+// TestAllAccountKeys 提交一次「测试全部 API Key 账号连通性」的后台任务。
+// POST /api/v1/admin/accounts/test-all
+func (h *AccountHandler) TestAllAccountKeys(c *gin.Context) {
+	var req struct {
+		Platform string `json:"platform"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	platform := strings.TrimSpace(req.Platform)
+
+	accounts, err := h.adminService.ListAccountsForSchedulerScoreFilter(
+		c.Request.Context(), platform, service.AccountTypeAPIKey, "", "", 0, "")
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	targets := make([]service.Account, 0, len(accounts))
+	for i := range accounts {
+		if strings.TrimSpace(accounts[i].GetCredential("api_key")) == "" {
+			continue
+		}
+		targets = append(targets, accounts[i])
+	}
+	if len(targets) == 0 {
+		response.ErrorFrom(c, infraerrors.BadRequest("NO_TESTABLE_ACCOUNTS", "no API key accounts to test"))
+		return
+	}
+	jobs := h.keyTestJobs()
+	job := jobs.Start(len(targets))
+	go service.RunAccountKeyTestJob(jobs, job.ID, targets)
+	response.Success(c, gin.H{"job_id": job.ID, "total": job.Total})
+}
+
+// GetTestAllAccountKeysJob 查询「测试全部 Key」后台任务的进度与结果。
+// GET /api/v1/admin/accounts/test-all/:job_id
+func (h *AccountHandler) GetTestAllAccountKeysJob(c *gin.Context) {
+	jobID := strings.TrimSpace(c.Param("job_id"))
+	if jobID == "" {
+		response.BadRequest(c, "job id is required")
+		return
+	}
+	job := h.keyTestJobs().Get(jobID)
+	if job == nil {
+		response.ErrorFrom(c, infraerrors.New(http.StatusNotFound, "ACCOUNT_KEY_TEST_JOB_NOT_FOUND", "test job not found or expired"))
+		return
+	}
+	response.Success(c, job)
 }
 
 // SetUpstreamBillingProbeService attaches the optional remote billing probe service.

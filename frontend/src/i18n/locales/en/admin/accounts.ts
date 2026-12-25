@@ -1,6 +1,26 @@
 export default {
     accounts: {
       title: 'Account Management',
+      keyTest: {
+        menu: 'Test all keys',
+        title: 'Test all keys',
+        progress: 'Testing {done}/{total}',
+        summary: 'Total {total}: ok {passed}, failed {failed}, timed out {timedOut}',
+        runningHint: 'Sending a minimal upstream request for each key; results refresh automatically.',
+        jobFailed: 'Test job failed',
+        startFailed: 'Failed to start test',
+        starting: 'Starting test…',
+        account: 'Account',
+        platform: 'Platform',
+        status: 'Status',
+        latency: 'Latency',
+        detail: 'Detail',
+        stateOk: 'OK',
+        stateTimeout: 'Timeout',
+        stateFailed: 'Failed',
+        allPassed: 'All {count} keys are working',
+        someFailed: 'Done: ok {passed}, failed {failed}, timed out {timedOut}'
+      },
       cleanupFailedAuth: {
         menu: 'Clean up 401 failed keys',
         title: 'Clean up 401 failed keys',

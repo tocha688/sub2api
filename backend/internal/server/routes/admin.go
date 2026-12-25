@@ -446,6 +446,8 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		accounts.POST("/batch-delete", h.Admin.Account.BatchDelete)
 		accounts.POST("/batch-clear-error", h.Admin.Account.BatchClearError)
 		accounts.POST("/cleanup-failed-auth", h.Admin.Account.CleanupFailedAuthKeys)
+		accounts.POST("/test-all", h.Admin.Account.TestAllAccountKeys)
+		accounts.GET("/test-all/:job_id", h.Admin.Account.GetTestAllAccountKeysJob)
 		accounts.POST("/batch-refresh", h.Admin.Account.BatchRefresh)
 
 		// Antigravity 默认模型映射

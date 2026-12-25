@@ -883,6 +883,47 @@ export async function batchDelete(accountIds: number[]): Promise<BatchOperationR
  * @param accountIds - Array of account IDs
  * @returns Batch operation result
  */
+/** 单个 API Key 账号的批量连通性测试结果。 */
+export interface AccountKeyTestResult {
+  account_id: number
+  name: string
+  platform: string
+  ok: boolean
+  status_code?: number
+  latency_ms: number
+  error?: string
+  timed_out?: boolean
+}
+
+/** 一键测试全部 Key 的后台任务状态。 */
+export interface AccountKeyTestJob {
+  ID: string
+  Status: 'running' | 'done' | 'failed'
+  Total: number
+  Done: number
+  Passed: number
+  Failed: number
+  TimedOut: number
+  Results: AccountKeyTestResult[]
+  Error: string
+  StartedAt: string
+  EndedAt?: string
+}
+
+/** 提交「一键测试全部 Key」后台任务，返回任务 ID 与总数。 */
+export async function testAllAccountKeys(platform?: string): Promise<{ job_id: string; total: number }> {
+  const { data } = await apiClient.post<{ job_id: string; total: number }>('/admin/accounts/test-all', {
+    platform: platform || ''
+  })
+  return data
+}
+
+/** 查询「一键测试全部 Key」任务进度。 */
+export async function getTestAllAccountKeysJob(jobId: string): Promise<AccountKeyTestJob> {
+  const { data } = await apiClient.get<AccountKeyTestJob>(`/admin/accounts/test-all/${encodeURIComponent(jobId)}`)
+  return data
+}
+
 /** 一键清理因 401 认证失败被标记为 error 的账号（无效 Key），返回删除数量。 */
 export async function cleanupFailedAuth(): Promise<{ deleted: number }> {
   const { data } = await apiClient.post<{ deleted: number }>('/admin/accounts/cleanup-failed-auth')
@@ -1218,6 +1259,8 @@ export const accountsAPI = {
   batchDelete,
   batchClearError,
   cleanupFailedAuth,
+  testAllAccountKeys,
+  getTestAllAccountKeysJob,
   batchRefresh,
   setPrivacy,
   revertProxyFallback,
