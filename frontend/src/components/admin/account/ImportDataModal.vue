@@ -74,6 +74,19 @@
             </div>
           </div>
         </div>
+
+        <div v-if="skippedItems.length" class="mt-2">
+          <div class="text-sm font-medium text-amber-600 dark:text-amber-400">
+            {{ t('admin.accounts.dataImportSkipped', { count: skippedItems.length }) }}
+          </div>
+          <div
+            class="mt-2 max-h-48 overflow-auto rounded-lg bg-gray-50 p-3 font-mono text-xs dark:bg-dark-800"
+          >
+            <div v-for="(item, idx) in skippedItems" :key="idx" class="whitespace-pre-wrap">
+              {{ item.kind }} {{ item.name || item.proxy_key || '-' }} — {{ item.message }}
+            </div>
+          </div>
+        </div>
       </div>
     </form>
 
@@ -133,7 +146,8 @@ const selectedFilesLabel = computed(() => {
 })
 const fileListTitle = computed(() => files.value.map((item) => item.name).join(', '))
 
-const errorItems = computed(() => result.value?.errors || [])
+const errorItems = computed(() => (result.value?.errors || []).filter((item) => !item.skipped))
+const skippedItems = computed(() => (result.value?.errors || []).filter((item) => item.skipped))
 
 watch(
   () => props.show,
@@ -302,6 +316,7 @@ const handleImport = async () => {
 
     const msgParams: Record<string, unknown> = {
       account_created: res.account_created,
+      account_skipped: res.account_skipped ?? 0,
       account_failed: res.account_failed,
       proxy_created: res.proxy_created,
       proxy_reused: res.proxy_reused,

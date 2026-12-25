@@ -434,11 +434,32 @@
               <label class="input-label">{{ t('admin.platforms.accountDefaults.baseRpm') }}</label>
               <input v-model.number="form.default_base_rpm" type="number" min="0" class="input" :placeholder="t('admin.platforms.accountDefaults.baseRpmPlaceholder')" />
             </div>
+            <div>
+              <label class="input-label">{{ t('admin.platforms.accountDefaults.poolModeRetryCount') }}</label>
+              <input
+                v-model.number="form.default_pool_mode_retry_count"
+                type="number"
+                min="0"
+                max="10"
+                class="input"
+                :placeholder="t('admin.platforms.accountDefaults.poolModeRetryCountPlaceholder')"
+              />
+            </div>
             <div class="flex items-center justify-between">
               <span class="text-sm text-gray-700 dark:text-dark-200">
                 {{ t('admin.platforms.accountDefaults.probeEnabled') }}
               </span>
               <Toggle v-model="probeEnabledDefault" />
+            </div>
+            <div class="md:col-span-3">
+              <label class="input-label">{{ t('admin.platforms.accountDefaults.notes') }}</label>
+              <textarea
+                v-model="form.notes"
+                rows="2"
+                class="input"
+                :placeholder="t('admin.platforms.accountDefaults.notesPlaceholder')"
+              ></textarea>
+              <p class="input-hint">{{ t('admin.platforms.accountDefaults.notesHint') }}</p>
             </div>
           </div>
         </div>
@@ -809,7 +830,9 @@ function emptyForm(): CustomPlatform {
     default_rate_multiplier: undefined,
     default_load_factor: undefined,
     default_base_rpm: undefined,
-    default_probe_enabled: undefined
+    default_probe_enabled: undefined,
+    default_pool_mode_retry_count: undefined,
+    notes: ''
   }
 }
 
@@ -1103,6 +1126,7 @@ async function handleSubmit() {
     default_rate_multiplier: numberOrUndefined(form.value.default_rate_multiplier),
     default_load_factor: numberOrUndefined(form.value.default_load_factor),
     default_base_rpm: numberOrUndefined(form.value.default_base_rpm),
+    default_pool_mode_retry_count: numberOrUndefined(form.value.default_pool_mode_retry_count),
     models: parsedModels.value,
     model_mapping: parsedMapping.value,
     model_pricing: pricingToAPI(effectivePricing)

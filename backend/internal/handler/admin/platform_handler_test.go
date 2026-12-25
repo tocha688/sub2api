@@ -127,7 +127,7 @@ func TestPlatformHandlerCreateAndList(t *testing.T) {
 	_, ok := registry.Lookup("nvidia")
 	require.True(t, ok)
 
-	// 列表同时包含内置与自定义平台，并正确标注 builtin。
+	// 列表只包含平台管理页维护的自定义平台，不再下发编译期内置平台。
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/platforms", nil))
 	require.Equal(t, http.StatusOK, w.Code)
@@ -146,11 +146,10 @@ func TestPlatformHandlerCreateAndList(t *testing.T) {
 			require.Equal(t, false, item["builtin"])
 		case "openai":
 			foundBuiltin = true
-			require.Equal(t, true, item["builtin"])
 		}
 	}
 	require.True(t, foundCustom)
-	require.True(t, foundBuiltin)
+	require.False(t, foundBuiltin, "内置平台不再出现在平台管理列表")
 }
 
 func TestPlatformHandlerRejectsBuiltinMutation(t *testing.T) {

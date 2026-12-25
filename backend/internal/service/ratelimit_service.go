@@ -337,11 +337,16 @@ func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Acc
 	s.maybeHandleOpenAITeamLinkedError(ctx, account, statusCode, responseBody)
 	customErrorCodesEnabled := account.IsCustomErrorCodesEnabled()
 
-	// 池模式默认不标记本地账号状态；但管理员显式配置的临时不可调度规则优先。
-	// 401 只在非凭据级且命中显式模型级规则时由规则处理，其余保留池模式现有的认证处理。
+	// 池模式默认不标记本地账号状态（限流/过载交给 failover 换号），
+	// 但 401 表示这把 Key 本身已经不可用（无效 / 被吊销 / 被上游停用），
+	// 与 429 这类可恢复的限流不同：必须标记为 error，否则会一直被调度。
+	// 管理员显式配置的临时不可调度规则仍然优先。
 	if account.IsPoolMode() && !customErrorCodesEnabled {
 		if tempUnschedRulesApply(account, statusCode, responseBody, tempUnschedulableModel(ctx, nil)) &&
 			s.tryTempUnschedulable(ctx, account, statusCode, responseBody) {
+			return true
+		}
+		if statusCode == http.StatusUnauthorized && s.markPoolModeInvalidKey(ctx, account, responseBody) {
 			return true
 		}
 		slog.Info("pool_mode_error_skipped", "account_id", account.ID, "status_code", statusCode)
@@ -977,6 +982,28 @@ func (s *RateLimitService) GeminiCooldown(ctx context.Context, account *Account)
 }
 
 // handleAuthError 处理认证类错误(401/403)，停止账号调度
+// markPoolModeInvalidKey 把池模式下 401 的 API Key 账号标记为 error。
+//
+// 池模式跳过错误标记是为了不因限流/过载把账号踢出池子；但 401 说明这把 Key
+// 本身已经无法使用（无效、被吊销、被上游停用），继续留在池里只会被反复选中、
+// 反复失败。OAuth 账号的 401 由 token 刷新链路负责，这里只处理 API Key 账号。
+func (s *RateLimitService) markPoolModeInvalidKey(ctx context.Context, account *Account, responseBody []byte) bool {
+	if account == nil || account.Type != AccountTypeAPIKey {
+		return false
+	}
+	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(responseBody))
+	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
+	if upstreamMsg != "" {
+		upstreamMsg = truncateForLog([]byte(upstreamMsg), 512)
+	}
+	msg := "Authentication failed (401): invalid or expired credentials"
+	if upstreamMsg != "" {
+		msg = "Authentication failed (401): " + upstreamMsg
+	}
+	s.handleAuthError(ctx, account, msg)
+	return true
+}
+
 func (s *RateLimitService) handleAuthError(ctx context.Context, account *Account, errorMsg string) {
 	s.notifyAccountSchedulingBlocked(account, time.Time{}, "auth_error")
 	if err := s.accountRepo.SetError(ctx, account.ID, errorMsg); err != nil {

@@ -3,6 +3,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -114,4 +115,25 @@ func TestGetPoolModeRetryCount(t *testing.T) {
 			require.Equal(t, tt.expected, tt.account.GetPoolModeRetryCount())
 		})
 	}
+}
+
+func TestGetPoolModeRetryCount_FallsBackToPlatformDefault(t *testing.T) {
+	t.Cleanup(func() { InitCustomPlatforms(nil) })
+	repo := newMemSettingRepo()
+	registry := NewCustomPlatformRegistry(repo)
+	require.NoError(t, registry.Upsert(context.Background(), &CustomPlatform{
+		ID: "acme", DisplayName: "Acme", BaseURL: "https://a.b", Enabled: true,
+		DefaultPoolModeRetryCount: 6,
+	}, true))
+	InitCustomPlatforms(registry)
+
+	account := &Account{
+		Type:        AccountTypeAPIKey,
+		Platform:    "acme",
+		Credentials: map[string]any{"pool_mode": true},
+	}
+	require.Equal(t, 6, account.GetPoolModeRetryCount(), "账号未配置时用平台默认重试次数")
+
+	account.Credentials["pool_mode_retry_count"] = 2
+	require.Equal(t, 2, account.GetPoolModeRetryCount(), "账号显式配置优先")
 }

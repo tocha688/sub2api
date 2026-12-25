@@ -657,20 +657,18 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
       await wrapper.get('[data-testid="platform-button-acme_chat"]').trigger('click')
       // 单一接入模式时不显示模式选择。
       expect(wrapper.find('[data-testid="generic-account-mode"]').exists()).toBe(false)
-      await wrapper.get('form#create-account-form input[type="text"]').setValue('acme-chat')
+      // 单模式纯 Chat Completions 的自定义平台：账号只填 Key，名称自动生成，
+      // Base URL / 协议 / 重试统一由平台配置决定。
+      expect(wrapper.find('form#create-account-form [data-tour="account-form-name"]').exists()).toBe(false)
       await wrapper.get('form#create-account-form [data-testid="api-key-input"]').setValue('sk-acme-chat')
 
       await wrapper.get('form#create-account-form').trigger('submit.prevent')
       await flushPromises()
 
-      const credentials = createAccountMock.mock.calls[0]?.[0]?.credentials
-      expect(credentials).toMatchObject({
-        account_mode: 'pass',
-        api_protocol: 'adaptive',
-        base_url: 'https://api.acme-chat.example/v1',
-        api_base_urls: { chat_completions: 'https://api.acme-chat.example/v1' },
-      })
-      expect(credentials).not.toHaveProperty('protocol_rules')
+      const payload = createAccountMock.mock.calls[0]?.[0]
+      const credentials = payload?.credentials
+      expect(credentials).toEqual({ api_key: 'sk-acme-chat' })
+      expect(payload?.name).toMatch(/^Acme Chat-/)
     })
 
     it('falls back to the Kimi default mode after a server-only provider', async () => {

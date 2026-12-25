@@ -57,6 +57,7 @@ export interface PlatformAccountDefaults {
   load_factor?: number
   base_rpm?: number
   probe_enabled?: boolean
+  pool_mode_retry_count?: number
 }
 
 export interface PlatformCatalog {

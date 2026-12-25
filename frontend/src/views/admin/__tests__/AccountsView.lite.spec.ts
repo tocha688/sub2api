@@ -266,26 +266,21 @@ describe('admin AccountsView lite account list', () => {
     wrapper.unmount()
   })
 
-  it('loads the full account by id before opening edit, test, and stats actions', async () => {
+  it('has no edit action and loads the full account by id before test and stats actions', async () => {
     const wrapper = mountView()
     await flushPromises()
 
-    const editButton = wrapper.findAll('button').find(button => button.text().includes('common.edit'))
-    expect(editButton).toBeTruthy()
-    await editButton!.trigger('click')
-    await flushPromises()
-    expect(getById).toHaveBeenCalledWith(42)
-    expect(wrapper.get('[data-test="edit-account"]').text()).toBe('compact row')
+    expect(wrapper.findAll('button').find(button => button.text().includes('common.edit'))).toBeFalsy()
 
     const menu = wrapper.findComponent(AccountActionMenu)
     menu.vm.$emit('test', listRow)
     await flushPromises()
-    expect(getById).toHaveBeenCalledTimes(2)
+    expect(getById).toHaveBeenCalledWith(42)
     expect(wrapper.get('[data-test="test-account"]').text()).toBe('compact row')
 
     menu.vm.$emit('stats', listRow)
     await flushPromises()
-    expect(getById).toHaveBeenCalledTimes(3)
+    expect(getById).toHaveBeenCalledTimes(2)
     expect(wrapper.get('[data-test="stats-account"]').text()).toBe('compact row')
     wrapper.unmount()
   })
@@ -314,12 +309,11 @@ describe('admin AccountsView lite account list', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    const editButton = wrapper.findAll('button').find(button => button.text().includes('common.edit'))
-    await editButton!.trigger('click')
+    wrapper.findComponent(AccountActionMenu).vm.$emit('test', listRow)
     await flushPromises()
 
     expect(showError).toHaveBeenCalledWith('detail failed')
-    expect(wrapper.get('[data-test="edit-account"]').text()).toBe('')
+    expect(wrapper.get('[data-test="test-account"]').text()).toBe('')
     consoleError.mockRestore()
     wrapper.unmount()
   })

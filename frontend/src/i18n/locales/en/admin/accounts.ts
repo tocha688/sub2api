@@ -1,6 +1,14 @@
 export default {
     accounts: {
       title: 'Account Management',
+      cleanupFailedAuth: {
+        menu: 'Clean up 401 failed keys',
+        title: 'Clean up 401 failed keys',
+        confirm: 'This deletes every account marked as error because of a 401 authentication failure (invalid key). This cannot be undone. Continue?',
+        confirmButton: 'Clean up',
+        success: 'Cleaned up {count} 401 failed key account(s)',
+        failed: 'Cleanup failed'
+      },
       description: 'Manage AI platform accounts and credentials',
       createAccount: 'Create Account',
       autoRefresh: 'Auto Refresh',
@@ -56,9 +64,10 @@ export default {
       dataImportIgnoredFiles: 'Ignored {count} non-JSON file(s)',
       dataImportFailed: 'Data import failed',
       dataImportResult: 'Import Result',
-      dataImportResultSummary: 'Proxies created {proxy_created}, reused {proxy_reused}, failed {proxy_failed}; Accounts created {account_created}, failed {account_failed}',
+      dataImportResultSummary: 'Proxies created {proxy_created}, reused {proxy_reused}, failed {proxy_failed}; Accounts created {account_created}, skipped {account_skipped} (already exist), failed {account_failed}',
       dataImportErrors: 'Error Details',
-      dataImportSuccess: 'Import completed: accounts {account_created}, failed {account_failed}',
+      dataImportSkipped: 'Skipped (already exist): {count}',
+      dataImportSuccess: 'Import completed: accounts {account_created}, skipped {account_skipped}, failed {account_failed}',
       dataImportCompletedWithErrors: 'Import completed with errors: account failed {account_failed}, proxy failed {proxy_failed}',
       syncFromCrsTitle: 'Sync Accounts from CRS',
       syncFromCrsDesc:
@@ -101,7 +110,7 @@ export default {
       allTypes: 'All Types',
       allStatus: 'All Status',
       allGroups: 'All Groups',
-      simpleKeyHint: 'This is a key account on a custom platform: models, mappings and protocol are configured once on the platform page, so only the name and key matter here.',
+      simpleKeyHint: 'This is a key account on a custom platform: name, notes, base URL, protocol and retries are configured on the platform page. Here you only manage the key, status, groups and concurrency.',
       showAdvancedFields: 'Show advanced settings',
       hideAdvancedFields: 'Hide advanced settings',
       platformOverview: 'Platform',
@@ -1288,6 +1297,7 @@ export default {
         keyAuthFailed: 'Key {index}: {error}',
         successCreated: 'Successfully created {count} account(s)',
         batchSuccess: 'Successfully created {count} account(s)',
+        batchSuccessWithSkipped: 'Created {success} account(s), skipped {skipped} (key already exists)',
         batchPartialSuccess: 'Partial success: {success} succeeded, {failed} failed',
         batchFailed: 'Batch creation failed',
         // OpenAI specific

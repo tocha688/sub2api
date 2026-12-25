@@ -1279,14 +1279,15 @@ const (
 )
 
 // GetPoolModeRetryCount 返回池模式同账号重试次数。
-// 未配置或配置非法时回退为默认值 3；小于 0 按 0 处理；过大则截断到 10。
+// 账号未单独配置时优先用平台配置的默认值（CustomPlatform.DefaultPoolModeRetryCount），
+// 平台也没配则回退为系统默认 3；小于 0 按 0 处理；过大则截断到 10。
 func (a *Account) GetPoolModeRetryCount() int {
 	if a == nil || !a.IsPoolMode() || a.Credentials == nil {
 		return defaultPoolModeRetryCount
 	}
 	raw, ok := a.Credentials["pool_mode_retry_count"]
 	if !ok || raw == nil {
-		return defaultPoolModeRetryCount
+		return platformDefaultPoolModeRetryCount(a.Platform)
 	}
 	count := parsePoolModeRetryCount(raw)
 	if count < 0 {
@@ -1296,6 +1297,20 @@ func (a *Account) GetPoolModeRetryCount() int {
 		return maxPoolModeRetryCount
 	}
 	return count
+}
+
+// platformDefaultPoolModeRetryCount 返回自定义平台配置的池模式重试次数默认值；
+// 未配置（或不是自定义平台）时返回系统默认值。
+func platformDefaultPoolModeRetryCount(platform string) int {
+	if registry := currentCustomPlatformRegistry(); registry != nil {
+		if p, ok := registry.Lookup(platform); ok && p != nil && p.DefaultPoolModeRetryCount > 0 {
+			if p.DefaultPoolModeRetryCount > maxPoolModeRetryCount {
+				return maxPoolModeRetryCount
+			}
+			return p.DefaultPoolModeRetryCount
+		}
+	}
+	return defaultPoolModeRetryCount
 }
 
 func parsePoolModeRetryCount(value any) int {

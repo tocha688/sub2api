@@ -512,6 +512,14 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 	// Never persist ephemeral SSO/password secrets after OAuth conversion.
 	input.Credentials = SanitizeStoredCredentials(input.Platform, input.Credentials)
 
+	// 同平台下已存在同一把 API Key 时拒绝创建：重复导入会产生两个等价账号，
+	// 同一把 Key 被调度两次，双倍消耗上游限流额度，账号列表也出现重复行。
+	if dup, dupErr := s.findDuplicateAPIKeyAccount(ctx, input.Platform, input.Type, input.Credentials); dupErr != nil {
+		return nil, dupErr
+	} else if dup != nil {
+		return nil, duplicateAPIKeyError(dup)
+	}
+
 	account, err := buildAccountForCreate(input, accountExtra)
 	if err != nil {
 		return nil, err
@@ -548,6 +556,62 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 	})
 
 	return account, nil
+}
+
+// DuplicateAPIKeyReason 是「同平台下 API Key 已存在」冲突错误的 reason。
+// 批量创建、数据导入等入口据此把该错误归为「跳过（已存在）」而不是「失败」。
+const DuplicateAPIKeyReason = "ACCOUNT_DUPLICATE_API_KEY"
+
+// IsDuplicateAPIKeyError 判断 err 是否为 API Key 重复冲突。
+func IsDuplicateAPIKeyError(err error) bool {
+	return infraerrors.Code(err) == http.StatusConflict && infraerrors.Reason(err) == DuplicateAPIKeyReason
+}
+
+func duplicateAPIKeyError(existing *Account) *infraerrors.ApplicationError {
+	return infraerrors.Newf(http.StatusConflict, DuplicateAPIKeyReason,
+		"API key already exists in account %q (#%d) on platform %q",
+		existing.Name, existing.ID, existing.Platform).
+		WithMetadata(map[string]string{
+			"duplicate_account_id":   strconv.FormatInt(existing.ID, 10),
+			"duplicate_account_name": existing.Name,
+		})
+}
+
+// findDuplicateAPIKeyAccount 返回同平台下已持有该 api_key 的未删除账号；无重复返回 nil。
+// 仅覆盖 type=apikey 且 credentials.api_key 非空的输入；其它凭证形态（OAuth token
+// 会轮换、Bedrock 多字段）不做身份判定。
+func (s *adminServiceImpl) findDuplicateAPIKeyAccount(ctx context.Context, platform, accountType string, creds map[string]any) (*Account, error) {
+	if s == nil || s.accountCredentialLookupRepo == nil || accountType != AccountTypeAPIKey {
+		return nil, nil
+	}
+	apiKey := credentialStringValue(creds, "api_key")
+	if apiKey == "" {
+		return nil, nil
+	}
+	matches, err := s.accountCredentialLookupRepo.FindAPIKeyAccountsByCredentials(ctx, platform, []string{apiKey})
+	if err != nil {
+		return nil, err
+	}
+	for i := range matches {
+		if matches[i].ID > 0 {
+			return &matches[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// credentialStringValue 读取凭证 map 中的字符串字段（JSON 反序列化为 string，兼容 json.Number）。
+func credentialStringValue(creds map[string]any, key string) string {
+	if creds == nil {
+		return ""
+	}
+	switch v := creds[key].(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case json.Number:
+		return strings.TrimSpace(v.String())
+	}
+	return ""
 }
 
 func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *UpdateAccountInput) (*Account, error) {
@@ -1279,6 +1343,34 @@ func (s *adminServiceImpl) ClearAccountError(ctx context.Context, id int64) (*Ac
 
 func (s *adminServiceImpl) SetAccountError(ctx context.Context, id int64, errorMsg string) error {
 	return s.accountRepo.SetError(ctx, id, errorMsg)
+}
+
+// isAuthFailureAccountError 判断账号的 error_message 是否来自 401 认证失败（无效 Key）。
+// 401 相关的错误文案统一带 "(401)"（如 "Authentication failed (401): ..."）。
+func isAuthFailureAccountError(msg string) bool {
+	return strings.Contains(msg, "(401)")
+}
+
+// CleanupFailedAuthAccounts 一键清理因 401 认证失败被标记为 error 的账号（无效 Key）。
+// 只处理 status=error 且 error_message 带 (401) 的账号，返回实际删除数量。
+func (s *adminServiceImpl) CleanupFailedAuthAccounts(ctx context.Context) (int64, error) {
+	accounts, err := s.accountRepo.ListAllWithFilters(ctx, "", "", StatusError, "", 0, "")
+	if err != nil {
+		return 0, err
+	}
+	var deleted int64
+	for i := range accounts {
+		if !isAuthFailureAccountError(accounts[i].ErrorMessage) {
+			continue
+		}
+		if err := s.DeleteAccount(ctx, accounts[i].ID); err != nil {
+			slog.Warn("cleanup_failed_auth_account_delete_failed",
+				"account_id", accounts[i].ID, "error", err)
+			continue
+		}
+		deleted++
+	}
+	return deleted, nil
 }
 
 func (s *adminServiceImpl) SetAccountSchedulable(ctx context.Context, id int64, schedulable bool) (*Account, error) {

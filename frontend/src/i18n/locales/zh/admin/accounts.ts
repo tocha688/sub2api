@@ -17,6 +17,14 @@ export default {
         failed: '批量替换失败',
         selectFirst: '请先勾选要替换 Key 的账号'
       },
+      cleanupFailedAuth: {
+        menu: '一键清理 401 失败 Key',
+        title: '清理 401 失败 Key',
+        confirm: '将删除所有因 401 认证失败被标记为异常的账号（无效 Key），删除后不可恢复。确认清理？',
+        confirmButton: '立即清理',
+        success: '已清理 {count} 个 401 失败 Key 账号',
+        failed: '清理失败'
+      },
       description: '管理 AI 平台账号和 Cookie',
       createAccount: '添加账号',
       autoRefresh: '自动刷新',
@@ -56,9 +64,10 @@ export default {
       dataImportIgnoredFiles: '已忽略 {count} 个非 JSON 文件',
       dataImportFailed: '数据导入失败',
       dataImportResult: '导入结果',
-      dataImportResultSummary: '代理创建 {proxy_created}，复用 {proxy_reused}，失败 {proxy_failed}；账号创建 {account_created}，失败 {account_failed}',
+      dataImportResultSummary: '代理创建 {proxy_created}，复用 {proxy_reused}，失败 {proxy_failed}；账号创建 {account_created}，跳过 {account_skipped}（已存在），失败 {account_failed}',
       dataImportErrors: '失败详情',
-      dataImportSuccess: '导入完成：账号 {account_created}，失败 {account_failed}',
+      dataImportSkipped: '跳过（已存在）{count} 个',
+      dataImportSuccess: '导入完成：账号 {account_created}，跳过 {account_skipped}，失败 {account_failed}',
       dataImportCompletedWithErrors: '导入完成但有错误：账号失败 {account_failed}，代理失败 {proxy_failed}',
       syncFromCrsTitle: '从 CRS 同步账号',
       syncFromCrsDesc:
@@ -101,7 +110,7 @@ export default {
       allTypes: '全部类型',
       allStatus: '全部状态',
       allGroups: '全部分组',
-      simpleKeyHint: '这是自定义平台的 Key 账号：模型、映射、协议都在平台页统一配置，这里只需改名称和 Key。',
+      simpleKeyHint: '这是自定义平台的 Key 账号：名称、备注、Base URL、协议、重试都在平台页统一配置，这里只管 Key、状态、分组和并发。',
       showAdvancedFields: '显示高级设置',
       hideAdvancedFields: '收起高级设置',
       platformOverview: '平台',
@@ -1396,6 +1405,7 @@ export default {
         keyAuthFailed: '密钥 {index}: {error}',
         successCreated: '成功创建 {count} 个账号',
         batchSuccess: '成功创建 {count} 个账号',
+        batchSuccessWithSkipped: '成功创建 {success} 个账号，跳过 {skipped} 个（Key 已存在）',
         batchPartialSuccess: '部分成功：{success} 个成功，{failed} 个失败',
         batchFailed: '批量创建失败',
         // OpenAI specific

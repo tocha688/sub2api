@@ -311,6 +311,8 @@ func TestCustomPlatformAccountDefaults(t *testing.T) {
 		DefaultLoadFactor:     &loadFactor,
 		DefaultBaseRPM:        60,
 		DefaultProbeEnabled:   &probe,
+		DefaultPoolModeRetryCount: 5,
+		Notes:                     "平台备注",
 	}, true))
 	InitCustomPlatforms(registry)
 
@@ -326,22 +328,30 @@ func TestCustomPlatformAccountDefaults(t *testing.T) {
 		require.NotNil(t, input.ProbeEnabled)
 		require.True(t, *input.ProbeEnabled)
 		require.Equal(t, 60, input.Extra["base_rpm"])
+		require.NotNil(t, input.Notes)
+		require.Equal(t, "平台备注", *input.Notes)
+		require.Equal(t, 5, input.Credentials["pool_mode_retry_count"])
 	})
 
 	t.Run("explicit account values win", func(t *testing.T) {
 		own := 9.0
+		ownNotes := "账号自己的备注"
 		input := &CreateAccountInput{
 			Platform:       "acme",
 			Concurrency:    3,
 			Priority:       1,
 			RateMultiplier: &own,
 			Extra:          map[string]any{"base_rpm": 5},
+			Notes:          &ownNotes,
+			Credentials:    map[string]any{"pool_mode_retry_count": 2},
 		}
 		applyCustomPlatformDefaults(input)
 		require.Equal(t, 3, input.Concurrency, "显式并发不被覆盖")
 		require.Equal(t, 1, input.Priority, "显式优先级不被覆盖")
 		require.Equal(t, 9.0, *input.RateMultiplier, "显式倍率不被覆盖")
 		require.Equal(t, 5, input.Extra["base_rpm"], "显式 RPM 不被覆盖")
+		require.Equal(t, "账号自己的备注", *input.Notes, "显式备注不被覆盖")
+		require.Equal(t, 2, input.Credentials["pool_mode_retry_count"], "显式重试次数不被覆盖")
 	})
 
 	t.Run("built-in platform is untouched", func(t *testing.T) {

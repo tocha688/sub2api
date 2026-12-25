@@ -102,6 +102,9 @@ type AdminService interface {
 	RefreshAccountCredentials(ctx context.Context, id int64) (*Account, error)
 	ClearAccountError(ctx context.Context, id int64) (*Account, error)
 	SetAccountError(ctx context.Context, id int64, errorMsg string) error
+	// CleanupFailedAuthAccounts 一键清理因 401 认证失败被标记为 error 的账号（无效 Key），
+	// 返回实际删除的账号数量。
+	CleanupFailedAuthAccounts(ctx context.Context) (int64, error)
 	// EnsureOpenAIPrivacy 检查 OpenAI OAuth 账号 privacy_mode，未设置则尝试关闭训练数据共享并持久化。
 	EnsureOpenAIPrivacy(ctx context.Context, account *Account) string
 	// EnsureAntigravityPrivacy 检查 Antigravity OAuth 账号 privacy_mode，未设置则调用 setUserSettings 并持久化。
@@ -729,6 +732,9 @@ type adminServiceImpl struct {
 	compositeResolver    *CompositeRouteResolver
 	// 分组平台变更后用来失效渠道缓存；可为 nil（缓存会在 TTL 到期后自然重建）
 	channelCacheInvalidator ChannelCacheInvalidator
+	// accountCredentialLookupRepo 用于创建/导入 API Key 账号前按凭证去重；
+	// 为 nil 时跳过去重（仅测试装配可能出现），生产由 accountRepo 注入。
+	accountCredentialLookupRepo AccountCredentialLookupRepository
 }
 
 // ChannelCacheInvalidator 失效渠道缓存。
@@ -799,6 +805,7 @@ func NewAdminService(
 		compositeRouteRepo:   compositeRouteRepo,
 		compositeResolver:    compositeResolver,
 
-		channelCacheInvalidator: channelCacheInvalidator,
+		channelCacheInvalidator:     channelCacheInvalidator,
+		accountCredentialLookupRepo: accountRepo,
 	}
 }

@@ -245,8 +245,8 @@
         </div>
       </div>
 
-      <!-- Base URL (API Key only) -->
-      <div class="border-t border-gray-200 pt-4 dark:border-dark-600">
+      <!-- Base URL (API Key only)；自定义平台账号的地址由平台统一配置，不在此设置 -->
+      <div v-if="!allTargetsSimpleKey" class="border-t border-gray-200 pt-4 dark:border-dark-600">
         <div class="mb-3 flex items-center justify-between">
           <label
             id="bulk-edit-base-url-label"
@@ -1532,6 +1532,7 @@ import {
   HEADER_OVERRIDES_CREDENTIAL_KEY,
   type HeaderOverrideRow
 } from '@/components/account/credentialsBuilder'
+import { getPlatformSpec } from '@/constants/platformCatalog'
 import GrokBaseUrlPresets from '@/components/account/GrokBaseUrlPresets.vue'
 import OpenAIImageSizeTiersField from '@/components/account/OpenAIImageSizeTiersField.vue'
 import {
@@ -1586,6 +1587,18 @@ const allTargetsGrok = computed(
     targetSelectedPlatforms.value.every((p) => p === 'grok')
 )
 const isMixedPlatform = computed(() => targetSelectedPlatforms.value.length > 1)
+
+// 自定义平台的 Key 账号：Base URL 统一由平台配置决定，批量编辑里不再单独设置。
+const allTargetsSimpleKey = computed(() => {
+  const platforms = targetSelectedPlatforms.value as unknown as string[]
+  const types = targetSelectedTypes.value as unknown as string[]
+  if (platforms.length === 0) return false
+  if (types.length > 0 && !types.every((t) => t === 'apikey')) return false
+  return platforms.every((p) => {
+    const spec = getPlatformSpec(p)
+    return !!spec && !spec.litellm_provider
+  })
+})
 
 const allOpenAIPassthroughCapable = computed(() => {
   return (

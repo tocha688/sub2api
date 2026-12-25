@@ -149,12 +149,25 @@ type AccountBillingSettingsRepository interface {
 	) error
 }
 
+// AccountCredentialLookupRepository looks up live (not soft-deleted) API-key
+// accounts by their stored credential, so create/import paths can skip
+// credentials that already exist on the same platform.
+//
+// Implementations must return every match without proxy/group hydration; the
+// caller only needs the identity (ID/name/platform) of the existing account.
+type AccountCredentialLookupRepository interface {
+	// FindAPIKeyAccountsByCredentials returns active-or-not, non-deleted
+	// apikey accounts on platform whose credentials.api_key is in apiKeys.
+	FindAPIKeyAccountsByCredentials(ctx context.Context, platform string, apiKeys []string) ([]Account, error)
+}
+
 // AdminAccountRepository makes the account-duplication write capability an explicit
 // construction dependency without forcing read-only gateway test doubles to implement it.
 type AdminAccountRepository interface {
 	AccountRepository
 	AccountDuplicateRepository
 	AccountBillingSettingsRepository
+	AccountCredentialLookupRepository
 }
 
 // AccountBulkUpdate describes the fields that can be updated in a bulk operation.

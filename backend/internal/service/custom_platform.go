@@ -57,6 +57,11 @@ type CustomPlatform struct {
 	DefaultBaseRPM int `json:"default_base_rpm,omitempty"`
 	// DefaultProbeEnabled 控制新建账号是否默认开启上游倍率探测。
 	DefaultProbeEnabled *bool `json:"default_probe_enabled,omitempty"`
+	// DefaultPoolModeRetryCount 是池模式同账号重试次数的默认值，写入新建账号的
+	// credentials.pool_mode_retry_count；0 表示不设置（账号沿用系统默认 3）。
+	DefaultPoolModeRetryCount int `json:"default_pool_mode_retry_count,omitempty"`
+	// Notes 是平台备注；账号创建时继承为账号备注（账号上已填写的优先）。
+	Notes string `json:"notes,omitempty"`
 
 	// ---- 平台级定价 ----
 	// ModelPricing 是平台层模型定价。解析顺序为
@@ -97,6 +102,7 @@ func (p *CustomPlatform) Validate() error {
 	p.BaseURL = strings.TrimSpace(p.BaseURL)
 	p.Gateway = strings.TrimSpace(strings.ToLower(p.Gateway))
 	p.DefaultTestModel = strings.TrimSpace(p.DefaultTestModel)
+	p.Notes = strings.TrimSpace(p.Notes)
 
 	if !platformIDPattern.MatchString(p.ID) {
 		return fmt.Errorf("platform id must match %s (lowercase letters, digits, underscore; 2-32 chars)", platformIDPattern.String())
@@ -178,6 +184,12 @@ func (p *CustomPlatform) Validate() error {
 	}
 	if p.DefaultBaseRPM < 0 {
 		return errors.New("default_base_rpm must be >= 0")
+	}
+	if p.DefaultPoolModeRetryCount < 0 || p.DefaultPoolModeRetryCount > maxPoolModeRetryCount {
+		return fmt.Errorf("default_pool_mode_retry_count must be between 0 and %d", maxPoolModeRetryCount)
+	}
+	if len(p.Notes) > 500 {
+		return errors.New("notes must be at most 500 characters")
 	}
 
 	// 平台定价校验：复用分组定价的校验规则（模型非空、价格有限且非负）。
@@ -442,6 +454,8 @@ func (p *CustomPlatform) DefaultModelIDs() []string {
 //   - LoadFactor == nil       → 用平台的 DefaultLoadFactor
 //   - Extra 里的 base_rpm 缺失 → 用平台的 DefaultBaseRPM
 //   - ProbeEnabled == nil     → 用平台的 DefaultProbeEnabled
+//   - Notes == ""             → 用平台的 Notes
+//   - credentials 里 pool_mode_retry_count 缺失 → 用平台的 DefaultPoolModeRetryCount
 func applyCustomPlatformDefaults(input *CreateAccountInput) {
 	if input == nil {
 		return
@@ -473,12 +487,24 @@ func applyCustomPlatformDefaults(input *CreateAccountInput) {
 		value := *platform.DefaultProbeEnabled
 		input.ProbeEnabled = &value
 	}
+	if platform.Notes != "" && (input.Notes == nil || strings.TrimSpace(*input.Notes) == "") {
+		notes := platform.Notes
+		input.Notes = &notes
+	}
 	if platform.DefaultBaseRPM > 0 {
 		if input.Extra == nil {
 			input.Extra = make(map[string]any, 1)
 		}
 		if _, exists := input.Extra["base_rpm"]; !exists {
 			input.Extra["base_rpm"] = platform.DefaultBaseRPM
+		}
+	}
+	if platform.DefaultPoolModeRetryCount > 0 {
+		if input.Credentials == nil {
+			input.Credentials = make(map[string]any, 1)
+		}
+		if _, exists := input.Credentials["pool_mode_retry_count"]; !exists {
+			input.Credentials["pool_mode_retry_count"] = platform.DefaultPoolModeRetryCount
 		}
 	}
 }
@@ -494,17 +520,19 @@ func (p *CustomPlatform) accountDefaults() *PlatformAccountDefaults {
 		p.DefaultRateMultiplier != nil ||
 		p.DefaultLoadFactor != nil ||
 		p.DefaultBaseRPM > 0 ||
-		p.DefaultProbeEnabled != nil
+		p.DefaultProbeEnabled != nil ||
+		p.DefaultPoolModeRetryCount > 0
 	if !hasAny {
 		return nil
 	}
 	return &PlatformAccountDefaults{
-		Concurrency:    p.DefaultConcurrency,
-		Priority:       p.DefaultPriority,
-		RateMultiplier: p.DefaultRateMultiplier,
-		LoadFactor:     p.DefaultLoadFactor,
-		BaseRPM:        p.DefaultBaseRPM,
-		ProbeEnabled:   p.DefaultProbeEnabled,
+		Concurrency:        p.DefaultConcurrency,
+		Priority:           p.DefaultPriority,
+		RateMultiplier:     p.DefaultRateMultiplier,
+		LoadFactor:         p.DefaultLoadFactor,
+		BaseRPM:            p.DefaultBaseRPM,
+		ProbeEnabled:       p.DefaultProbeEnabled,
+		PoolModeRetryCount: p.DefaultPoolModeRetryCount,
 	}
 }
 

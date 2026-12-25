@@ -82,6 +82,7 @@ type DataImportResult struct {
 	ProxyReused    int               `json:"proxy_reused"`
 	ProxyFailed    int               `json:"proxy_failed"`
 	AccountCreated int               `json:"account_created"`
+	AccountSkipped int               `json:"account_skipped"`
 	AccountFailed  int               `json:"account_failed"`
 	Errors         []DataImportError `json:"errors,omitempty"`
 }
@@ -91,6 +92,8 @@ type DataImportError struct {
 	Name     string `json:"name,omitempty"`
 	ProxyKey string `json:"proxy_key,omitempty"`
 	Message  string `json:"message"`
+	// Skipped 为 true 表示这条不是失败，而是因「同平台已存在同一凭证」被跳过。
+	Skipped bool `json:"skipped,omitempty"`
 }
 
 func buildProxyKey(protocol, host string, port int, username, password string) string {
@@ -452,6 +455,17 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 
 		created, err := h.adminService.CreateAccount(ctx, accountInput)
 		if err != nil {
+			// 同平台已存在同一把 API Key：跳过而不是记失败，避免重复导入。
+			if service.IsDuplicateAPIKeyError(err) {
+				result.AccountSkipped++
+				result.Errors = append(result.Errors, DataImportError{
+					Kind:    "account",
+					Name:    item.Name,
+					Message: err.Error(),
+					Skipped: true,
+				})
+				continue
+			}
 			result.AccountFailed++
 			result.Errors = append(result.Errors, DataImportError{
 				Kind:    "account",

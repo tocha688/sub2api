@@ -45,7 +45,8 @@
       @submit.prevent="handleSubmit"
       class="space-y-5"
     >
-      <div>
+      <!-- 自定义平台账号：名称、备注、Base URL、协议、重试统一由平台配置决定 -->
+      <div v-if="!isSimpleKeyAccount">
         <label class="input-label">{{ t('admin.accounts.accountName') }}</label>
         <input
           v-model="form.name"
@@ -56,7 +57,7 @@
           data-tour="account-form-name"
         />
       </div>
-      <div>
+      <div v-if="!isSimpleKeyAccount">
         <label class="input-label">{{ t('admin.accounts.notes') }}</label>
         <textarea
           v-model="form.notes"
@@ -656,8 +657,8 @@
         </div>
       </div>
 
-      <!-- API Protocol Selection (Kimi / Zhipu / DeepSeek / OpenCode) -->
-      <div v-if="isMultiProtocolPlatform" class="mt-4">
+      <!-- API Protocol Selection (Kimi / Zhipu / DeepSeek / OpenCode)；自定义平台账号由平台统一配置 -->
+      <div v-if="isMultiProtocolPlatform && !isSimpleKeyAccount" class="mt-4">
         <label class="input-label">{{ t('admin.accounts.cnProviders.apiProtocol.title') }}</label>
         <div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <button
@@ -1502,7 +1503,7 @@
 
       <!-- API Key input (only for apikey type, excluding Antigravity which has its own fields) -->
       <div v-if="form.type === 'apikey' && form.platform !== 'antigravity'" class="space-y-4">
-        <div v-if="!isMultiProtocolPlatform || apiProtocol !== 'adaptive'">
+        <div v-if="!isSimpleKeyAccount && (!isMultiProtocolPlatform || apiProtocol !== 'adaptive')">
           <label class="input-label">{{ t('admin.accounts.baseUrl') }}</label>
           <input
             v-model="apiKeyBaseUrl"
@@ -1526,7 +1527,7 @@
             @select="onCnPresetSelect"
           />
         </div>
-        <div v-else>
+        <div v-else-if="!isSimpleKeyAccount">
           <label class="input-label">{{ t('admin.accounts.cnProviders.apiProtocol.endpoints') }}</label>
           <div class="mt-2 space-y-3">
             <div v-for="item in cnAdaptiveProtocolOptions" :key="item.value">
@@ -1817,7 +1818,7 @@
               {{ t('admin.accounts.poolModeInfo') }}
             </p>
           </div>
-          <div v-if="poolModeEnabled" class="mt-3">
+          <div v-if="poolModeEnabled && !isSimpleKeyAccount" class="mt-3">
             <label class="input-label">{{ t('admin.accounts.poolModeRetryCount') }}</label>
             <input
               v-model.number="poolModeRetryCount"
@@ -1836,7 +1837,7 @@
               }}
             </p>
           </div>
-          <div v-if="poolModeEnabled" class="mt-3">
+          <div v-if="poolModeEnabled && !isSimpleKeyAccount" class="mt-3">
             <label class="input-label">{{ t('admin.accounts.poolModeRetryStatusCodes') }}</label>
             <input
               v-model="poolModeRetryStatusCodesInput"
@@ -2266,7 +2267,7 @@
               {{ t('admin.accounts.poolModeInfo') }}
             </p>
           </div>
-          <div v-if="poolModeEnabled" class="mt-3">
+          <div v-if="poolModeEnabled && !isSimpleKeyAccount" class="mt-3">
             <label class="input-label">{{ t('admin.accounts.poolModeRetryCount') }}</label>
             <input
               v-model.number="poolModeRetryCount"
@@ -2285,7 +2286,7 @@
               }}
             </p>
           </div>
-          <div v-if="poolModeEnabled" class="mt-3">
+          <div v-if="poolModeEnabled && !isSimpleKeyAccount" class="mt-3">
             <label class="input-label">{{ t('admin.accounts.poolModeRetryStatusCodes') }}</label>
             <input
               v-model="poolModeRetryStatusCodesInput"
@@ -4221,7 +4222,7 @@ import {
   type OpenCodeAccountMode,
   type OpenCodeGoProtocolRule
 } from '@/components/account/credentialsBuilder'
-import { getPlatformSpec, listPlatforms } from '@/constants/platformCatalog'
+import { BUILTIN_PLATFORM_CATALOG, getPlatformSpec, listPlatforms, platformDisplayName } from '@/constants/platformCatalog'
 import {
   formatDateTimeLocalInput,
   getBrowserTimeZone,
@@ -4464,6 +4465,18 @@ const adaptiveBaseUrls = ref<Record<CnNativeApiProtocol, string>>({
 const isCNPlatform = computed(() => isCNProviderPlatform(form.platform))
 const isOpenCodeGoPlatform = computed(() => form.platform === 'opencode_go')
 const isMultiProtocolPlatform = computed(() => isMultiProtocolApiKeyPlatform(form.platform))
+// 自定义平台的 Key 账号：名称、备注、Base URL、协议、重试都由平台配置决定，
+// 账号表单只保留 Key、并发/优先级等容量项。内置平台（含 Cline 这类没有
+// litellm provider 的）仍按原表单填写。
+const isSimpleKeyAccount = computed(() => {
+  const spec = getPlatformSpec(form.platform)
+  if (!spec) return false
+  if (BUILTIN_PLATFORM_CATALOG.platforms.some((p) => p.id === spec.id)) return false
+  const modes = spec.multi_protocol?.modes ?? []
+  if (modes.length !== 1) return false
+  const baseURLs = Object.keys(modes[0]?.base_urls ?? {})
+  return baseURLs.length === 1 && baseURLs[0] === 'chat_completions'
+})
 // 前端没有专属界面、走通用表单的多协议供应商：模式、协议、默认端点
 // 与分流规则全部来自平台清单中的 profile。
 const isGenericMultiProtocolPlatform = computed(
@@ -6021,6 +6034,10 @@ const handleVertexServiceAccountDrop = async (event: DragEvent) => {
 }
 
 const handleSubmit = async () => {
+  // 自定义平台账号不需要单独起名：留空时按平台名自动生成（与平台页批量添加 Key 一致）
+  if (isSimpleKeyAccount.value && !form.name.trim()) {
+    form.name = `${platformDisplayName(form.platform)}-${Date.now().toString(36)}`
+  }
   // For OAuth-based type, handle OAuth flow (goes to step 2)
   if (isOAuthFlow.value) {
     if (!isGrokSSOInputMethod.value && !form.name.trim()) {
@@ -6202,8 +6219,11 @@ const handleSubmit = async () => {
 
   // Build credentials with optional model mapping
   const credentials: Record<string, unknown> = {
-    base_url: apiKeyBaseUrl.value.trim() || defaultBaseUrl,
     api_key: apiKeyValue.value.trim()
+  }
+  // 自定义平台账号的 Base URL 由平台配置决定，不在账号上单独保存。
+  if (!isSimpleKeyAccount.value) {
+    credentials.base_url = apiKeyBaseUrl.value.trim() || defaultBaseUrl
   }
   if (form.platform === 'gemini' && isOfficialGeminiBaseUrl(apiKeyBaseUrl.value)) {
     credentials.tier_id = geminiTierAIStudio.value
@@ -6212,7 +6232,7 @@ const handleSubmit = async () => {
   // 国产供应商：账号模式 + 协议 + 对应端点写入凭据；后端按 account_mode 路由
   // 额度/余额探测，按 api_protocol 路由转发端点与格式。注意 CN apikey 走本函数
   // 的通用路径（直接 doCreateAccount），不经过 createAccountAndFinish。
-  if (isMultiProtocolApiKeyPlatform(form.platform)) {
+  if (isMultiProtocolApiKeyPlatform(form.platform) && !isSimpleKeyAccount.value) {
     credentials.account_mode = form.platform === 'opencode_go' ? openCodeAccountMode.value : accountMode.value
     credentials.api_protocol = apiProtocol.value
     if (apiProtocol.value === 'adaptive') {
@@ -6261,10 +6281,13 @@ const handleSubmit = async () => {
   // Add pool mode if enabled
   if (poolModeEnabled.value) {
     credentials.pool_mode = true
-    credentials.pool_mode_retry_count = normalizePoolModeRetryCount(poolModeRetryCount.value)
-    const parsedRetryStatusCodes = parsePoolModeRetryStatusCodes(poolModeRetryStatusCodesInput.value)
-    if (parsedRetryStatusCodes.length > 0) {
-      credentials.pool_mode_retry_status_codes = parsedRetryStatusCodes
+    // 自定义平台账号的重试次数/状态码由平台配置决定，不在账号上单独保存。
+    if (!isSimpleKeyAccount.value) {
+      credentials.pool_mode_retry_count = normalizePoolModeRetryCount(poolModeRetryCount.value)
+      const parsedRetryStatusCodes = parsePoolModeRetryStatusCodes(poolModeRetryStatusCodesInput.value)
+      if (parsedRetryStatusCodes.length > 0) {
+        credentials.pool_mode_retry_status_codes = parsedRetryStatusCodes
+      }
     }
   }
 
@@ -6343,17 +6366,28 @@ const handleBatchApiKeyCreate = async (
     }))
 
     const result = await adminAPI.accounts.batchCreate(payloads)
-    const failures = result.results.filter((item) => !item.success)
+    // 同平台已存在同一把 Key 时后端返回 skipped，不算失败。
+    const skipped = result.skipped ?? result.results.filter((item) => item.skipped).length
+    const failures = result.results.filter((item) => !item.success && !item.skipped)
 
     if (failures.length === 0) {
-      appStore.showSuccess(t('admin.accounts.oauth.batchSuccess', { count: result.success }))
+      if (skipped > 0) {
+        appStore.showSuccess(
+          t('admin.accounts.oauth.batchSuccessWithSkipped', { success: result.success, skipped })
+        )
+      } else {
+        appStore.showSuccess(t('admin.accounts.oauth.batchSuccess', { count: result.success }))
+      }
       emit('created')
       handleClose()
       return
     }
 
     // 部分失败：保留弹窗展示逐条错误，便于用户修正后重试。
-    const details = failures
+    const details = [
+      ...result.results.filter((item) => item.skipped),
+      ...failures
+    ]
       .map((item) => `${item.name || '-'}: ${item.error || 'unknown error'}`)
       .join('\n')
     if (result.success > 0) {

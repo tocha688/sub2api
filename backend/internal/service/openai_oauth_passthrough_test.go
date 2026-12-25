@@ -1913,7 +1913,12 @@ func TestOpenAIGatewayService_APIKeyPassthrough_PoolModeAuthErrorsTriggerFailove
 			var failoverErr *UpstreamFailoverError
 			require.ErrorAs(t, err, &failoverErr)
 			require.Equal(t, tt.statusCode, failoverErr.StatusCode)
-			require.True(t, failoverErr.RetryableOnSameAccount)
+			if tt.statusCode == http.StatusUnauthorized {
+				// 401 是无效 Key：标记账号错误后直接换号，不再同账号重试。
+				require.False(t, failoverErr.RetryableOnSameAccount)
+			} else {
+				require.True(t, failoverErr.RetryableOnSameAccount)
+			}
 			require.False(t, c.Writer.Written(), "pool-mode auth failure must fail over before committing a response")
 			require.False(t, IsResponseCommitted(c))
 		})

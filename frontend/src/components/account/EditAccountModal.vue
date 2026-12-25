@@ -11,11 +11,11 @@
       @submit.prevent="handleSubmit"
       class="space-y-5"
     >
-      <div>
+      <div v-if="!isSimpleKeyAccount">
         <label class="input-label">{{ t('common.name') }}</label>
         <input v-model="form.name" type="text" required class="input" data-tour="edit-account-form-name" />
       </div>
-      <div>
+      <div v-if="!isSimpleKeyAccount">
         <label class="input-label">{{ t('admin.accounts.notes') }}</label>
         <textarea
           v-model="form.notes"
@@ -46,7 +46,7 @@
 
       <!-- API Key fields (only for apikey type) -->
       <div v-if="account.type === 'apikey'" class="space-y-4">
-        <div v-if="!isCNApiKeyAccount || editApiProtocol !== 'adaptive'">
+        <div v-if="!isSimpleKeyAccount && (!isCNApiKeyAccount || editApiProtocol !== 'adaptive')">
           <label class="input-label">{{ t('admin.accounts.baseUrl') }}</label>
           <input
             v-model="editBaseUrl"
@@ -80,7 +80,7 @@
             @select="onCnPresetSelect"
           />
         </div>
-        <div v-else>
+        <div v-else-if="!isSimpleKeyAccount">
           <label class="input-label">{{ t('admin.accounts.cnProviders.apiProtocol.endpoints') }}</label>
           <div class="mt-2 space-y-3">
             <div v-for="item in editAdaptiveProtocolOptions" :key="item.value">
@@ -533,8 +533,8 @@
           </template>
         </div>
 
-        <!-- Pool Mode Section -->
-        <div class="border-t border-gray-200 pt-4 dark:border-dark-600">
+        <!-- Pool Mode Section：自定义平台账号的池模式与重试统一由平台配置决定 -->
+        <div v-if="!isSimpleKeyAccount" class="border-t border-gray-200 pt-4 dark:border-dark-600">
           <div class="mb-3 flex items-center justify-between">
             <div>
               <label class="input-label mb-0">{{ t('admin.accounts.poolMode') }}</label>
@@ -5722,8 +5722,14 @@ const handleSubmit = async () => {
 
       // Always update credentials for apikey type to handle model mapping changes
       const newCredentials: Record<string, unknown> = {
-        ...currentCredentials,
-        base_url: newBaseUrl
+        ...currentCredentials
+      }
+      if (isSimpleKeyAccount.value) {
+        // 自定义平台账号的 Base URL 统一由平台配置决定，账号上不保留单独覆盖，
+        // 这样平台改了地址后所有账号立即跟随。
+        delete newCredentials.base_url
+      } else {
+        newCredentials.base_url = newBaseUrl
       }
 
       // 国产供应商：模式与协议写入凭据（决定额度/余额探测与转发端点/格式）。
@@ -5797,12 +5803,18 @@ const handleSubmit = async () => {
       // Add pool mode if enabled
       if (poolModeEnabled.value) {
         newCredentials.pool_mode = true
-        newCredentials.pool_mode_retry_count = normalizePoolModeRetryCount(poolModeRetryCount.value)
-        const parsedRetryStatusCodes = parsePoolModeRetryStatusCodes(poolModeRetryStatusCodesInput.value)
-        if (parsedRetryStatusCodes.length > 0) {
-          newCredentials.pool_mode_retry_status_codes = parsedRetryStatusCodes
-        } else {
+        if (isSimpleKeyAccount.value) {
+          // 自定义平台账号的重试统一由平台配置决定，不保留账号级覆盖。
+          delete newCredentials.pool_mode_retry_count
           delete newCredentials.pool_mode_retry_status_codes
+        } else {
+          newCredentials.pool_mode_retry_count = normalizePoolModeRetryCount(poolModeRetryCount.value)
+          const parsedRetryStatusCodes = parsePoolModeRetryStatusCodes(poolModeRetryStatusCodesInput.value)
+          if (parsedRetryStatusCodes.length > 0) {
+            newCredentials.pool_mode_retry_status_codes = parsedRetryStatusCodes
+          } else {
+            delete newCredentials.pool_mode_retry_status_codes
+          }
         }
       } else {
         delete newCredentials.pool_mode

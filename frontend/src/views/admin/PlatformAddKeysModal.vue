@@ -26,29 +26,17 @@
         </p>
       </div>
 
-      <div class="grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-3">
-        <div>
-          <label class="input-label">{{ t('admin.platforms.accountDefaults.concurrency') }}</label>
-          <input v-model.number="concurrency" type="number" min="1" class="input" data-testid="platform-add-keys-concurrency" />
-          <p class="input-hint">{{ t('admin.platforms.addKeys.concurrencyHint') }}</p>
-        </div>
-        <div>
-          <label class="input-label">{{ t('admin.platforms.addKeys.priorityLabel') }}</label>
-          <input v-model.number="priority" type="number" min="0" class="input" data-testid="platform-add-keys-priority" />
-        </div>
-        <p class="input-hint md:col-span-3 md:self-end">
-          {{ t('admin.platforms.addKeys.autoGroupHint', { name: platformName }) }}
-        </p>
-      </div>
-
-      <!-- 逐行覆盖：一行一个 key 时可写 "key=并发"，用于同一平台下不同 key 不同并发 -->
-      <div>
-        <label class="input-label">{{ t('admin.platforms.addKeys.perKeyLabel') }}</label>
-        <p class="input-hint">{{ t('admin.platforms.addKeys.perKeyHint') }}</p>
-      </div>
+      <!-- 并发/优先级等由平台「账号默认值」统一决定，这里不再单独填写 -->
+      <p class="input-hint">
+        {{ t('admin.platforms.addKeys.autoGroupHint', { name: platformName }) }}
+      </p>
 
       <div v-if="errorMessage" class="max-h-40 overflow-auto rounded-lg bg-red-50 p-3 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-400">
         {{ errorMessage }}
+      </div>
+
+      <div v-if="skippedMessage" class="max-h-40 overflow-auto rounded-lg bg-amber-50 p-3 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" data-testid="platform-add-keys-skipped">
+        {{ skippedMessage }}
       </div>
 
       <div
@@ -57,7 +45,7 @@
         :class="result.failed === 0 ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-300' : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300'"
         data-testid="platform-add-keys-result"
       >
-        {{ t('admin.platforms.addKeys.result', { success: result.success, failed: result.failed }) }}
+        {{ t('admin.platforms.addKeys.result', { success: result.success, skipped: result.skipped, failed: result.failed }) }}
         <p v-if="result.failed === 0" class="mt-1">
           {{ t('admin.platforms.addKeys.nextStepHint') }}
         </p>
@@ -93,7 +81,7 @@ const props = defineProps<{
   show: boolean
   platformId: string
   platformName: string
-  /** 平台配置：并发、优先级输入框用它的「账号默认值」做初始值。 */
+  /** 平台配置（账号默认值由后端按平台配置填充，这里不再提供并发/优先级输入）。 */
   platform?: CustomPlatform | null
   /** 自动编号的起始序号（= 该平台已有账号数 + 1）；不传则从 1 开始。 */
   startIndex?: number
@@ -111,49 +99,21 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const appStore = useAppStore()
 
-/** 输入框初始值：平台「账号默认值」里填了就用它，否则沿用这里的历史默认。 */
-const initialConcurrency = computed(() => {
-  const value = props.platform?.default_concurrency
-  return typeof value === 'number' && value > 0 ? value : 5
-})
-const initialPriority = computed(() => {
-  const value = props.platform?.default_priority
-  return typeof value === 'number' && value > 0 ? value : 1
-})
-
 const keysInput = ref('')
-const concurrency = ref(initialConcurrency.value)
-const priority = ref(initialPriority.value)
 const submitting = ref(false)
 const errorMessage = ref('')
-const result = ref<{ success: number; failed: number } | null>(null)
+const skippedMessage = ref('')
+const result = ref<{ success: number; skipped: number; failed: number } | null>(null)
 
-/** 数字输入框转正整数；清空或非法时返回 fallback（传 0 = 交给后端按平台/系统默认处理）。 */
-function positiveIntOr(value: unknown, fallback: number): number {
-  const n = typeof value === 'number' ? value : Number(value)
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback
-}
+interface ParsedKey { key: string }
 
-interface ParsedKey { key: string; concurrency: number | null }
-
-/**
- * 每行一个 key。支持可选的 `key=并发` 写法给单把 key 指定并发，
- * 用于「同一平台下不同 key 不同并发」的场景。
- */
+/** 每行一个 key；空行与 # 开头的行忽略。 */
 const parsedLines = computed<ParsedKey[]>(() => {
   return keysInput.value
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('#'))
-    .map((line) => {
-      const eq = line.indexOf('=')
-      if (eq > 0 && eq < line.length - 1) {
-        const key = line.slice(0, eq).trim()
-        const n = Number(line.slice(eq + 1).trim())
-        if (key && Number.isFinite(n) && n > 0) return { key, concurrency: Math.floor(n) }
-      }
-      return { key: line, concurrency: null }
-    })
+    .map((line) => ({ key: line }))
 })
 
 const uniqueKeys = computed<ParsedKey[]>(() => {
@@ -180,9 +140,8 @@ watch(
     if (!visible) return
     keysInput.value = ''
     errorMessage.value = ''
+    skippedMessage.value = ''
     result.value = null
-    concurrency.value = initialConcurrency.value
-    priority.value = initialPriority.value
   },
   { immediate: true }
 )
@@ -194,6 +153,7 @@ function handleClose() {
 async function handleSubmit() {
   if (!canSubmit.value) return
   errorMessage.value = ''
+  skippedMessage.value = ''
   submitting.value = true
   try {
     // 分组成员由平台派生：后端按平台自动归入该平台的分组，无需（也不接受）分组参数。
@@ -202,18 +162,31 @@ async function handleSubmit() {
       platform: props.platformId,
       type: 'apikey' as const,
       credentials: { api_key: item.key },
-      concurrency: item.concurrency ?? positiveIntOr(concurrency.value, 0),
-      priority: positiveIntOr(priority.value, 0)
+      // 并发/优先级统一用平台「账号默认值」：传 0 让后端按平台配置填充。
+      concurrency: 0,
+      priority: 0
     }))
     const res = await adminAPI.accounts.batchCreate(accounts)
-    result.value = { success: res.success, failed: res.failed }
+    const skipped = res.skipped ?? res.results.filter((r) => r.skipped).length
+    result.value = { success: res.success, skipped, failed: res.failed }
     if (res.failed > 0) {
       errorMessage.value = res.results
-        .filter((r) => !r.success)
+        .filter((r) => !r.success && !r.skipped)
         .map((r) => `${r.name}: ${r.error || 'unknown error'}`)
         .join('\n')
     }
-    appStore.showSuccess(t('admin.platforms.addKeys.success', { count: res.success }))
+    if (skipped > 0) {
+      // 同平台已存在同一把 Key：跳过而非报错，单独提示哪几把被跳过。
+      skippedMessage.value = res.results
+        .filter((r) => r.skipped)
+        .map((r) => `${r.name}: ${r.error || t('admin.platforms.addKeys.skippedReason')}`)
+        .join('\n')
+    }
+    if (res.success === 0 && skipped > 0) {
+      appStore.showSuccess(t('admin.platforms.addKeys.allSkipped', { count: skipped }))
+    } else {
+      appStore.showSuccess(t('admin.platforms.addKeys.success', { count: res.success }))
+    }
     emit('added')
     // 全部成功时不直接关：停在结果页并给出下一步入口（「去创建 API 密钥」），
     // 否则新手加完 Key 不知道接下来该去哪、选哪个分组。

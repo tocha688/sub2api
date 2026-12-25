@@ -322,7 +322,7 @@ func TestCheckErrorPolicy(t *testing.T) {
 }
 
 func TestHandleUpstreamError_PoolModePolicies(t *testing.T) {
-	t.Run("pool_mode_without_custom_error_codes_still_skips", func(t *testing.T) {
+	t.Run("pool_mode_without_custom_error_codes_marks_401_invalid_key", func(t *testing.T) {
 		repo := &errorPolicyRepoStub{}
 		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 		account := &Account{
@@ -335,6 +335,25 @@ func TestHandleUpstreamError_PoolModePolicies(t *testing.T) {
 		}
 
 		shouldDisable := svc.HandleUpstreamError(context.Background(), account, 401, http.Header{}, []byte("unauthorized"))
+
+		require.True(t, shouldDisable, "池模式下 401 无效 Key 也要标记账号错误")
+		require.Equal(t, 1, repo.setErrCalls)
+		require.Equal(t, 0, repo.tempCalls)
+	})
+
+	t.Run("pool_mode_without_custom_error_codes_still_skips_429", func(t *testing.T) {
+		repo := &errorPolicyRepoStub{}
+		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		account := &Account{
+			ID:       33,
+			Type:     AccountTypeAPIKey,
+			Platform: PlatformOpenAI,
+			Credentials: map[string]any{
+				"pool_mode": true,
+			},
+		}
+
+		shouldDisable := svc.HandleUpstreamError(context.Background(), account, 429, http.Header{}, []byte("rate limited"))
 
 		require.False(t, shouldDisable)
 		require.Equal(t, 0, repo.setErrCalls)

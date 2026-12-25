@@ -165,7 +165,9 @@ export default {
         perKeyLabel: 'Per-key concurrency',
         perKeyHint: 'Append =N to a line, e.g. nvapi-abc=20, to give that key concurrency 20 while others use the default.',
         submit: 'Add {count}',
-        result: '{success} succeeded, {failed} failed',
+        result: '{success} added, {skipped} skipped (already exists), {failed} failed',
+        skippedReason: 'This key already exists on this platform; skipped',
+        allSkipped: 'All {count} keys already exist on this platform; nothing was added',
         nextStepHint: 'Next step: create an API key to start calling this platform\'s models.',
         goCreateKey: 'Create an API key',
         success: 'Added {count} keys'
@@ -220,7 +222,12 @@ export default {
         priorityPlaceholder: 'e.g. 1',
         rateMultiplierPlaceholder: 'e.g. 1',
         loadFactorPlaceholder: 'e.g. 1',
-        baseRpmPlaceholder: 'e.g. 60'
+        baseRpmPlaceholder: 'e.g. 60',
+        poolModeRetryCount: 'Pool mode retries',
+        poolModeRetryCountPlaceholder: 'e.g. 3 (empty = system default)',
+        notes: 'Notes',
+        notesPlaceholder: 'Platform notes (inherited by new accounts)',
+        notesHint: 'Maintained here; account management no longer edits notes per account.',
       },
       fields: {
         id: 'Platform ID',

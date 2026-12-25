@@ -574,6 +574,10 @@ func (s *stubAdminService) SetAccountError(ctx context.Context, id int64, errorM
 	return nil
 }
 
+func (s *stubAdminService) CleanupFailedAuthAccounts(ctx context.Context) (int64, error) {
+	return 0, nil
+}
+
 func (s *stubAdminService) SetAccountSchedulable(ctx context.Context, id int64, schedulable bool) (*service.Account, error) {
 	account := service.Account{ID: id, Name: "account", Status: service.StatusActive, Schedulable: schedulable}
 	return &account, nil

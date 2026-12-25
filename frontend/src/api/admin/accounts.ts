@@ -485,16 +485,19 @@ export async function exchangeCode(
   return data
 }
 
-/** 批量创建的单条结果。成功时带 id，失败时带 error（后端 BatchCreate 的实际返回）。 */
+/** 批量创建的单条结果。成功时带 id，失败时带 error；skipped=true 表示同平台已存在这把 API Key 而被跳过。 */
 export interface BatchCreateResultItem {
   name: string
   success: boolean
   id?: number
+  skipped?: boolean
   error?: string
+  duplicate_of?: { id: string; name: string }
 }
 
 export interface BatchCreateResult {
   success: number
+  skipped?: number
   failed: number
   results: BatchCreateResultItem[]
 }
@@ -880,6 +883,12 @@ export async function batchDelete(accountIds: number[]): Promise<BatchOperationR
  * @param accountIds - Array of account IDs
  * @returns Batch operation result
  */
+/** 一键清理因 401 认证失败被标记为 error 的账号（无效 Key），返回删除数量。 */
+export async function cleanupFailedAuth(): Promise<{ deleted: number }> {
+  const { data } = await apiClient.post<{ deleted: number }>('/admin/accounts/cleanup-failed-auth')
+  return data
+}
+
 export async function batchClearError(accountIds: number[]): Promise<BatchOperationResult> {
   const { data } = await apiClient.post<BatchOperationResult>('/admin/accounts/batch-clear-error', {
     account_ids: accountIds
@@ -1208,6 +1217,7 @@ export const accountsAPI = {
   getAntigravityDefaultModelMapping,
   batchDelete,
   batchClearError,
+  cleanupFailedAuth,
   batchRefresh,
   setPrivacy,
   revertProxyFallback,

@@ -1985,6 +1985,17 @@ func (h *AccountHandler) BatchClearError(c *gin.Context) {
 	})
 }
 
+// CleanupFailedAuthKeys 一键清理因 401 认证失败被标记为 error 的账号（无效 Key）。
+// POST /api/v1/admin/accounts/cleanup-failed-auth
+func (h *AccountHandler) CleanupFailedAuthKeys(c *gin.Context) {
+	deleted, err := h.adminService.CleanupFailedAuthAccounts(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"deleted": deleted})
+}
+
 // BatchRefresh handles batch refreshing account credentials
 // POST /api/v1/admin/accounts/batch-refresh
 func (h *AccountHandler) BatchRefresh(c *gin.Context) {
@@ -2107,6 +2118,7 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 	executeAdminIdempotentJSON(c, "admin.accounts.batch_create", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		success := 0
 		failed := 0
+		skipped := 0
 		results := make([]gin.H, 0, len(req.Accounts))
 		// 收集需要异步设置隐私的 OAuth 账号
 		var antigravityPrivacyAccounts []*service.Account
@@ -2156,6 +2168,24 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 				SkipMixedChannelCheck: skipCheck,
 			})
 			if err != nil {
+				// 同一平台下已存在这把 API Key：跳过而不是报失败，避免重复导入。
+				if service.IsDuplicateAPIKeyError(err) {
+					skipped++
+					entry := gin.H{
+						"name":    item.Name,
+						"success": false,
+						"skipped": true,
+						"error":   err.Error(),
+					}
+					if meta := infraerrors.FromError(err).Metadata; meta != nil {
+						entry["duplicate_of"] = gin.H{
+							"id":   meta["duplicate_account_id"],
+							"name": meta["duplicate_account_name"],
+						}
+					}
+					results = append(results, entry)
+					continue
+				}
 				failed++
 				results = append(results, gin.H{
 					"name":    item.Name,
@@ -2217,6 +2247,7 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 
 		return gin.H{
 			"success": success,
+			"skipped": skipped,
 			"failed":  failed,
 			"results": results,
 		}, nil

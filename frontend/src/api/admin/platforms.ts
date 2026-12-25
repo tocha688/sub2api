@@ -26,6 +26,10 @@ export interface CustomPlatform {
   default_load_factor?: number
   default_base_rpm?: number
   default_probe_enabled?: boolean
+  /** 池模式同账号重试次数默认值，写入新建账号的 credentials.pool_mode_retry_count。 */
+  default_pool_mode_retry_count?: number
+  /** 平台备注：账号创建时继承为账号备注。 */
+  notes?: string
   /** 平台级模型定价：分组/渠道未定价时生效。 */
   model_pricing?: ChannelModelPricing[]
   /** 内置平台为 true，编辑/删除会被后端拒绝。 */

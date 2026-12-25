@@ -1745,6 +1745,8 @@ export interface AdminDataImportError {
   name?: string
   proxy_key?: string
   message: string
+  /** true 表示因「同平台已存在同一凭证」被跳过，不是失败。 */
+  skipped?: boolean
 }
 
 export interface AdminDataImportResult {
@@ -1752,6 +1754,7 @@ export interface AdminDataImportResult {
   proxy_reused: number
   proxy_failed: number
   account_created: number
+  account_skipped?: number
   account_failed: number
   errors?: AdminDataImportError[]
 }

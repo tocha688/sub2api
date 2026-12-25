@@ -30,10 +30,11 @@ type PlatformCatalogEntry struct {
 type PlatformAccountDefaults struct {
 	Concurrency    int      `json:"concurrency,omitempty"`
 	Priority       *int     `json:"priority,omitempty"`
-	RateMultiplier *float64 `json:"rate_multiplier,omitempty"`
-	LoadFactor     *int     `json:"load_factor,omitempty"`
-	BaseRPM        int      `json:"base_rpm,omitempty"`
-	ProbeEnabled   *bool    `json:"probe_enabled,omitempty"`
+	RateMultiplier     *float64 `json:"rate_multiplier,omitempty"`
+	LoadFactor         *int     `json:"load_factor,omitempty"`
+	BaseRPM            int      `json:"base_rpm,omitempty"`
+	ProbeEnabled       *bool    `json:"probe_enabled,omitempty"`
+	PoolModeRetryCount int      `json:"pool_mode_retry_count,omitempty"`
 }
 
 // ProviderProfileInfo 是 ProviderProfile 的对外形状。

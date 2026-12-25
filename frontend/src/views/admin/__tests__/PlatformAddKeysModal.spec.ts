@@ -40,10 +40,10 @@ describe('platform add-keys modal', () => {
     expect(wrapper.text()).toContain('autoGroupHint')
   })
 
-  it('takes concurrency and priority from the platform account defaults', () => {
+  it('has no per-account concurrency or priority inputs (platform defaults apply)', () => {
     const wrapper = mountModal({ platform: { id: 'nvidia', default_concurrency: 10, default_priority: 3 } })
-    expect((wrapper.get('[data-testid="platform-add-keys-concurrency"]').element as HTMLInputElement).value).toBe('10')
-    expect((wrapper.get('[data-testid="platform-add-keys-priority"]').element as HTMLInputElement).value).toBe('3')
+    expect(wrapper.find('[data-testid="platform-add-keys-concurrency"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="platform-add-keys-priority"]').exists()).toBe(false)
   })
 
   it('keeps the add button disabled until a key is pasted', () => {
@@ -67,10 +67,8 @@ describe('platform add-keys modal', () => {
     expect(accounts.map((a) => a.name)).toEqual(['英伟达-105', '英伟达-106'])
   })
 
-  it('sends concurrency 0 when the field is cleared so the backend applies the platform default', async () => {
+  it('always sends concurrency 0 and priority 0 so the backend applies the platform defaults', async () => {
     const wrapper = mountModal({ platform: { id: 'nvidia', default_concurrency: 8 } })
-    await wrapper.get('[data-testid="platform-add-keys-concurrency"]').setValue('')
-    await wrapper.get('[data-testid="platform-add-keys-priority"]').setValue('')
     await wrapper.get('[data-testid="platform-add-keys-input"]').setValue('nvapi-abc')
     await wrapper.get('.btn-primary').trigger('click')
     await flushPromises()
@@ -109,5 +107,31 @@ describe('platform add-keys modal', () => {
 
     expect(wrapper.find('[data-testid="platform-add-keys-go-create"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('bad key')
+  })
+
+  it('reports keys that already exist as skipped instead of failed', async () => {
+    batchCreate.mockResolvedValue({
+      success: 1,
+      skipped: 1,
+      failed: 0,
+      results: [
+        { name: '英伟达-1', success: true, id: 10 },
+        {
+          name: '英伟达-2',
+          success: false,
+          skipped: true,
+          error: 'API key already exists in account "OpenRouter-1" (#643) on platform "openrouter"',
+          duplicate_of: { id: '643', name: 'OpenRouter-1' }
+        }
+      ]
+    })
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="platform-add-keys-input"]').setValue('nvapi-abc\nnvapi-def')
+    await wrapper.get('.btn-primary').trigger('click')
+    await flushPromises()
+
+    // 被跳过的 Key 单独提示，不算失败（仍显示下一步入口）。
+    expect(wrapper.get('[data-testid="platform-add-keys-skipped"]').text()).toContain('API key already exists')
+    expect(wrapper.find('[data-testid="platform-add-keys-go-create"]').exists()).toBe(true)
   })
 })

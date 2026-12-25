@@ -165,7 +165,9 @@ export default {
         perKeyLabel: '单把 Key 单独设置并发',
         perKeyHint: '在那一行末尾加 =数字，例如 nvapi-abc=20，这把就是 20 并发，其余用上面的默认值。',
         submit: '添加 {count} 个',
-        result: '成功 {success} 个，失败 {failed} 个',
+        result: '成功 {success} 个，跳过 {skipped} 个（已存在），失败 {failed} 个',
+        skippedReason: '这把 Key 已存在于本平台，已跳过',
+        allSkipped: '这 {count} 个 Key 都已存在于本平台，未重复添加',
         nextStepHint: '下一步：创建一把 API 密钥，就能调用这个平台的模型了。',
         goCreateKey: '去创建 API 密钥',
         success: '已添加 {count} 个 Key'
@@ -220,7 +222,12 @@ export default {
         priorityPlaceholder: '如 1',
         rateMultiplierPlaceholder: '如 1',
         loadFactorPlaceholder: '如 1',
-        baseRpmPlaceholder: '如 60'
+        baseRpmPlaceholder: '如 60',
+        poolModeRetryCount: '池模式重试次数',
+        poolModeRetryCountPlaceholder: '如 3（留空用系统默认）',
+        notes: '备注',
+        notesPlaceholder: '平台备注（账号创建时继承为账号备注）',
+        notesHint: '统一在这里维护备注；账号管理里不再单独填写。',
       },
       fields: {
         id: '平台 ID',

@@ -1438,6 +1438,54 @@ func (r *accountRepository) ListByPlatform(ctx context.Context, platform string)
 	return r.accountsToService(ctx, accounts)
 }
 
+// FindAPIKeyAccountsByCredentials 按平台 + credentials.api_key 查找未软删除的 API Key 账号。
+// 用于创建/导入前的凭证去重：不区分 active/inactive/error（禁用账号同样占用这把 Key），
+// 只返回基础字段（不加载代理与分组关联）。
+func (r *accountRepository) FindAPIKeyAccountsByCredentials(ctx context.Context, platform string, apiKeys []string) ([]service.Account, error) {
+	platform = strings.TrimSpace(platform)
+	if platform == "" {
+		return nil, nil
+	}
+	keys := make([]any, 0, len(apiKeys))
+	seen := make(map[string]struct{}, len(apiKeys))
+	for _, key := range apiKeys {
+		key = strings.TrimSpace(key)
+		if key == "" {
+			continue
+		}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		keys = append(keys, key)
+	}
+	if len(keys) == 0 {
+		return nil, nil
+	}
+
+	entities, err := r.client.Account.Query().
+		Where(
+			dbaccount.PlatformEQ(platform),
+			dbaccount.TypeEQ(service.AccountTypeAPIKey),
+			dbaccount.DeletedAtIsNil(),
+			func(s *entsql.Selector) {
+				s.Where(sqljson.ValueIn(dbaccount.FieldCredentials, keys, sqljson.Path("api_key")))
+			},
+		).
+		Order(dbent.Asc(dbaccount.FieldID)).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.Account, 0, len(entities))
+	for _, entity := range entities {
+		if acc := accountEntityToService(entity); acc != nil {
+			out = append(out, *acc)
+		}
+	}
+	return out, nil
+}
+
 func (r *accountRepository) UpdateLastUsed(ctx context.Context, id int64) error {
 	now := time.Now()
 	_, err := r.client.Account.Update().

@@ -57,24 +57,14 @@ type platformResponse struct {
 	AccountCount int64 `json:"account_count,omitempty"`
 }
 
-// List 列出全部平台（内置 + 自定义）。
+// List 列出平台管理页展示的平台（运行时配置的平台）。
+// 编译期内置平台（anthropic/openai/...）不再出现在平台管理里；它们的网关类型
+// 仍保留在 domain 平台清单中，供请求路由与已有数据解析使用。
 // GET /api/v1/admin/platforms
 func (h *PlatformHandler) List(c *gin.Context) {
 	ctx := c.Request.Context()
 	out := make([]platformResponse, 0, 16)
 
-	// 内置平台：只暴露只读视图，模型清单留空（由代码维护）。
-	for _, spec := range domain.BuiltinPlatforms() {
-		out = append(out, platformResponse{
-			CustomPlatform: service.CustomPlatform{
-				ID:          spec.ID,
-				DisplayName: spec.DisplayName,
-				Gateway:     string(spec.Gateway),
-				Enabled:     true,
-			},
-			Builtin: true,
-		})
-	}
 	// 自定义平台：附带账号引用数，便于前端提示。
 	for _, p := range h.registry.ListAll() {
 		count := h.countAccounts(ctx, p.ID)
