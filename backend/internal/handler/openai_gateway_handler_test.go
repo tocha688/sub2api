@@ -2117,6 +2117,17 @@ func (s *openAIWSFailoverHandlerAccountRepoStub) GetByID(ctx context.Context, id
 	return nil, nil
 }
 
+func (s *openAIWSFailoverHandlerAccountRepoStub) SetError(ctx context.Context, id int64, msg string) error {
+	for i := range s.accounts {
+		if s.accounts[i].ID == id {
+			s.accounts[i].Status = service.StatusError
+			s.accounts[i].ErrorMessage = msg
+			break
+		}
+	}
+	return nil
+}
+
 func (s *openAIWSFailoverHandlerAccountRepoStub) SetRateLimited(ctx context.Context, id int64, resetAt time.Time) error {
 	s.rateLimitedIDs = append(s.rateLimitedIDs, id)
 	for i := range s.accounts {
@@ -2384,7 +2395,12 @@ func TestOpenAIResponses_APIKeyPassthroughPoolAuthFailureRetriesThenSwitchesToHe
 
 			h.Responses(c)
 
-			require.Equal(t, []int64{9910, 9910, 9911}, upstream.calls())
+			if tt.statusCode == http.StatusUnauthorized {
+				// 401 是无效 Key：直接标记账号错误并换号，不在同一账号上重试。
+				require.Equal(t, []int64{9910, 9911}, upstream.calls())
+			} else {
+				require.Equal(t, []int64{9910, 9910, 9911}, upstream.calls())
+			}
 			require.Equal(t, http.StatusOK, rec.Code)
 			require.Equal(t, "resp_healthy", gjson.GetBytes(rec.Body.Bytes(), "id").String())
 		})
