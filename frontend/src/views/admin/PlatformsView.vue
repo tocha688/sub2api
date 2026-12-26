@@ -457,6 +457,18 @@
               />
               <p class="input-hint">{{ t('admin.platforms.accountDefaults.minRequestIntervalHint') }}</p>
             </div>
+            <div>
+              <label class="input-label">{{ t('admin.platforms.accountDefaults.quotaResetSeconds') }}</label>
+              <input
+                v-model.number="form.default_quota_reset_seconds"
+                type="number"
+                min="-1"
+                max="604800"
+                class="input"
+                :placeholder="t('admin.platforms.accountDefaults.quotaResetSecondsPlaceholder')"
+              />
+              <p class="input-hint">{{ t('admin.platforms.accountDefaults.quotaResetSecondsHint') }}</p>
+            </div>
             <div class="flex items-center justify-between">
               <span class="text-sm text-gray-700 dark:text-dark-200">
                 {{ t('admin.platforms.accountDefaults.probeEnabled') }}
@@ -845,6 +857,7 @@ function emptyForm(): CustomPlatform {
     default_probe_enabled: undefined,
     default_pool_mode_retry_count: undefined,
     default_min_request_interval_seconds: undefined,
+    default_quota_reset_seconds: undefined,
     notes: ''
   }
 }
@@ -1141,6 +1154,7 @@ async function handleSubmit() {
     default_base_rpm: numberOrUndefined(form.value.default_base_rpm),
     default_pool_mode_retry_count: numberOrUndefined(form.value.default_pool_mode_retry_count),
     default_min_request_interval_seconds: numberOrUndefined(form.value.default_min_request_interval_seconds),
+    default_quota_reset_seconds: numberOrUndefined(form.value.default_quota_reset_seconds),
     models: parsedModels.value,
     model_mapping: parsedMapping.value,
     model_pricing: pricingToAPI(effectivePricing)

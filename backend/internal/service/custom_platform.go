@@ -63,6 +63,11 @@ type CustomPlatform struct {
 	// DefaultMinRequestIntervalSeconds 是同一账号（Key）两次上游请求之间的最小间隔（秒）。
 	// 0 表示不限制；运行时按平台配置生效，改平台配置对所有账号立即生效。
 	DefaultMinRequestIntervalSeconds int `json:"default_min_request_interval_seconds,omitempty"`
+	// DefaultQuotaResetSeconds 是「额度用尽（402 Payment Required）」后的处理方式：
+	//   - 0  = 不处理（沿用现状：池模式跳过，非池模式标记错误）
+	//   - -1 = 直接停止（永久标记错误，需人工恢复）
+	//   - >0 = 临时停调到 now + 该秒数，到期自动恢复（如 5h=18000、24h=86400、7d=604800）
+	DefaultQuotaResetSeconds int `json:"default_quota_reset_seconds,omitempty"`
 	// Notes 是平台备注；账号创建时继承为账号备注（账号上已填写的优先）。
 	Notes string `json:"notes,omitempty"`
 
@@ -193,6 +198,9 @@ func (p *CustomPlatform) Validate() error {
 	}
 	if p.DefaultMinRequestIntervalSeconds < 0 || p.DefaultMinRequestIntervalSeconds > 3600 {
 		return errors.New("default_min_request_interval_seconds must be between 0 and 3600")
+	}
+	if p.DefaultQuotaResetSeconds < -1 || p.DefaultQuotaResetSeconds > 604800 {
+		return errors.New("default_quota_reset_seconds must be between -1 and 604800")
 	}
 	if len(p.Notes) > 500 {
 		return errors.New("notes must be at most 500 characters")

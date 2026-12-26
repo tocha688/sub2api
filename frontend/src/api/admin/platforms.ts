@@ -30,6 +30,8 @@ export interface CustomPlatform {
   default_pool_mode_retry_count?: number
   /** 同一账号（Key）两次请求之间的最小间隔（秒），0 = 不限制。 */
   default_min_request_interval_seconds?: number
+  /** 额度用尽（402）处理：0 = 不处理，-1 = 直接停止（永久错误），>0 = 冷却该秒数后自动恢复。 */
+  default_quota_reset_seconds?: number
   /** 平台备注：账号创建时继承为账号备注。 */
   notes?: string
   /** 平台级模型定价：分组/渠道未定价时生效。 */

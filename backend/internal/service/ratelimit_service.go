@@ -349,6 +349,10 @@ func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Acc
 		if statusCode == http.StatusUnauthorized && s.markPoolModeInvalidKey(ctx, account, responseBody) {
 			return true
 		}
+		// 402 额度用尽：平台配置了重置周期/停止策略时按平台策略处理（临时停调或永久停止）。
+		if statusCode == http.StatusPaymentRequired && s.handleCustomPlatformQuotaExhausted(ctx, account, responseBody) {
+			return true
+		}
 		slog.Info("pool_mode_error_skipped", "account_id", account.ID, "status_code", statusCode)
 		return false
 	}
@@ -563,6 +567,11 @@ func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Acc
 		if account.Platform == PlatformOpenAI && gjson.GetBytes(responseBody, "detail.code").String() == "deactivated_workspace" {
 			msg := "Workspace deactivated (402): workspace has been deactivated"
 			s.handleAuthError(ctx, account, msg)
+			shouldDisable = true
+			break
+		}
+		// 自定义平台：按平台配置的「额度重置周期」处理（临时停调到重置时间 / 直接停止）。
+		if s.handleCustomPlatformQuotaExhausted(ctx, account, responseBody) {
 			shouldDisable = true
 			break
 		}
