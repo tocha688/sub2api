@@ -60,6 +60,9 @@ type CustomPlatform struct {
 	// DefaultPoolModeRetryCount 是池模式同账号重试次数的默认值，写入新建账号的
 	// credentials.pool_mode_retry_count；0 表示不设置（账号沿用系统默认 3）。
 	DefaultPoolModeRetryCount int `json:"default_pool_mode_retry_count,omitempty"`
+	// DefaultMinRequestIntervalSeconds 是同一账号（Key）两次上游请求之间的最小间隔（秒）。
+	// 0 表示不限制；运行时按平台配置生效，改平台配置对所有账号立即生效。
+	DefaultMinRequestIntervalSeconds int `json:"default_min_request_interval_seconds,omitempty"`
 	// Notes 是平台备注；账号创建时继承为账号备注（账号上已填写的优先）。
 	Notes string `json:"notes,omitempty"`
 
@@ -187,6 +190,9 @@ func (p *CustomPlatform) Validate() error {
 	}
 	if p.DefaultPoolModeRetryCount < 0 || p.DefaultPoolModeRetryCount > maxPoolModeRetryCount {
 		return fmt.Errorf("default_pool_mode_retry_count must be between 0 and %d", maxPoolModeRetryCount)
+	}
+	if p.DefaultMinRequestIntervalSeconds < 0 || p.DefaultMinRequestIntervalSeconds > 3600 {
+		return errors.New("default_min_request_interval_seconds must be between 0 and 3600")
 	}
 	if len(p.Notes) > 500 {
 		return errors.New("notes must be at most 500 characters")

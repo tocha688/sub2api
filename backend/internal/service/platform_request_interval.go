@@ -1,0 +1,64 @@
+package service
+
+import (
+	"context"
+	"sync"
+	"time"
+)
+
+// platformRequestIntervalLimiter 记录每个账号下一次可发起请求的时刻，
+// 用于按平台配置的「最小请求间隔」错开同一 Key 的连续请求。
+type platformRequestIntervalLimiter struct {
+	mu   sync.Mutex
+	next map[int64]time.Time
+}
+
+var openAIAccountRequestInterval = &platformRequestIntervalLimiter{next: make(map[int64]time.Time)}
+
+// platformMinRequestInterval 返回平台配置的最小请求间隔（秒）；未配置返回 0。
+// 运行时直接读平台注册表，平台改配置后对所有账号立即生效。
+func platformMinRequestInterval(platform string) time.Duration {
+	registry := currentCustomPlatformRegistry()
+	if registry == nil {
+		return 0
+	}
+	p, ok := registry.Lookup(platform)
+	if !ok || p == nil || p.DefaultMinRequestIntervalSeconds <= 0 {
+		return 0
+	}
+	return time.Duration(p.DefaultMinRequestIntervalSeconds) * time.Second
+}
+
+// waitForAccountRequestInterval 保证同一账号两次上游请求之间至少间隔平台配置的秒数。
+//
+// 采用「预约下一个可用时刻」的方式：并发请求按预约顺序排队等待，互不重叠；
+// 等待期间 ctx 取消会立即返回（由调用方按取消处理）。
+func (s *OpenAIGatewayService) waitForAccountRequestInterval(ctx context.Context, account *Account) {
+	if account == nil || account.ID <= 0 {
+		return
+	}
+	interval := platformMinRequestInterval(account.Platform)
+	if interval <= 0 {
+		return
+	}
+	limiter := openAIAccountRequestInterval
+	now := time.Now()
+	limiter.mu.Lock()
+	slot := now
+	if next := limiter.next[account.ID]; next.After(slot) {
+		slot = next
+	}
+	limiter.next[account.ID] = slot.Add(interval)
+	limiter.mu.Unlock()
+
+	wait := time.Until(slot)
+	if wait <= 0 {
+		return
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+}

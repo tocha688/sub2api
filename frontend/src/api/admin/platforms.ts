@@ -28,6 +28,8 @@ export interface CustomPlatform {
   default_probe_enabled?: boolean
   /** 池模式同账号重试次数默认值，写入新建账号的 credentials.pool_mode_retry_count。 */
   default_pool_mode_retry_count?: number
+  /** 同一账号（Key）两次请求之间的最小间隔（秒），0 = 不限制。 */
+  default_min_request_interval_seconds?: number
   /** 平台备注：账号创建时继承为账号备注。 */
   notes?: string
   /** 平台级模型定价：分组/渠道未定价时生效。 */

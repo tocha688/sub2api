@@ -133,30 +133,21 @@ func RecordPlatformStatus(platform string, success bool, latencyMs int64, status
 }
 
 // SnapshotPlatformStatus 返回当前各平台状态快照（按平台 ID 排序）。
-// 平台管理里配置但暂无流量的平台也会列出（状态 unknown）。
+// 没有任何数据（无请求样本、无历史快照）的平台不返回。
 func SnapshotPlatformStatus() []PlatformStatusSnapshot {
 	t := currentPlatformStatusTracker()
-	var items []PlatformStatusSnapshot
-	if t != nil {
-		items = t.Snapshot()
+	if t == nil {
+		return []PlatformStatusSnapshot{}
 	}
-	seen := make(map[string]struct{}, len(items))
+	items := t.Snapshot()
+	out := make([]PlatformStatusSnapshot, 0, len(items))
 	for _, it := range items {
-		seen[it.Platform] = struct{}{}
-	}
-	if registry := currentCustomPlatformRegistry(); registry != nil {
-		for _, p := range registry.ListAll() {
-			if p == nil || p.ID == "" {
-				continue
-			}
-			if _, ok := seen[p.ID]; ok {
-				continue
-			}
-			items = append(items, PlatformStatusSnapshot{Platform: p.ID, Status: PlatformStatusUnknown})
+		if it.Status == PlatformStatusUnknown && it.Total == 0 {
+			continue
 		}
+		out = append(out, it)
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].Platform < items[j].Platform })
-	return items
+	return out
 }
 
 // Record 记录一次请求结果。
