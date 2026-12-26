@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"log/slog"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -105,7 +107,12 @@ func (s *RateLimitService) handleCustomPlatformQuotaExhausted(ctx context.Contex
 		s.handleAuthError(ctx, account, msg)
 		return true
 	}
-	until := time.Now().Add(time.Duration(seconds) * time.Second)
+	cooldown := time.Duration(seconds) * time.Second
+	// 上游错误文案带了明确的重置倒计时（如 "It resets in 16h 13m"）时优先按它冷却。
+	if hint, ok := parseQuotaResetHint(upstreamMsg); ok {
+		cooldown = hint
+	}
+	until := time.Now().Add(cooldown)
 	s.notifyAccountSchedulingBlocked(account, until, "quota_exhausted")
 	if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, msg); err != nil {
 		slog.Warn("quota_exhausted_set_temp_unschedulable_failed", "account_id", account.ID, "error", err)
@@ -118,4 +125,45 @@ func (s *RateLimitService) handleCustomPlatformQuotaExhausted(ctx context.Contex
 		"until", until.UTC(),
 	)
 	return true
+}
+
+var (
+	quotaResetHintPattern   = regexp.MustCompile(`(?i)resets?\s+in\s+((?:\d+\s*[dhms]\s*)+)`)
+	quotaResetHintPartRegex = regexp.MustCompile(`(\d+)\s*([dhms])`)
+)
+
+// parseQuotaResetHint 从上游 402 文案里解析重置倒计时，如
+// "You've used today's Free usage. It resets in 16h 13m." → 16h13m + 1 分钟缓冲。
+// 解析不到返回 (0, false)。上限 7 天。
+func parseQuotaResetHint(msg string) (time.Duration, bool) {
+	m := quotaResetHintPattern.FindStringSubmatch(msg)
+	if len(m) < 2 {
+		return 0, false
+	}
+	var total time.Duration
+	for _, part := range quotaResetHintPartRegex.FindAllStringSubmatch(strings.ToLower(m[1]), -1) {
+		n, err := strconv.Atoi(part[1])
+		if err != nil {
+			continue
+		}
+		switch part[2] {
+		case "d":
+			total += time.Duration(n) * 24 * time.Hour
+		case "h":
+			total += time.Duration(n) * time.Hour
+		case "m":
+			total += time.Duration(n) * time.Minute
+		case "s":
+			total += time.Duration(n) * time.Second
+		}
+	}
+	if total <= 0 {
+		return 0, false
+	}
+	// 加 1 分钟缓冲，避免刚好卡在重置点前又被判 402。
+	total += time.Minute
+	if max := 7 * 24 * time.Hour; total > max {
+		total = max
+	}
+	return total, true
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -75,4 +76,24 @@ func TestPoolMode402UnconfiguredKeepsSkip(t *testing.T) {
 	require.False(t, shouldDisable)
 	require.Zero(t, scopeRepo.errorCalls)
 	require.Zero(t, scopeRepo.tempCalls)
+}
+
+func TestParseQuotaResetHint(t *testing.T) {
+	cases := []struct {
+		msg  string
+		want time.Duration
+		ok   bool
+	}{
+		{"Payment required (402): You've used today's Free usage. It resets in 16h 13m. Add a usage pack", 16*time.Hour + 13*time.Minute + time.Minute, true},
+		{"resets in 5h", 5*time.Hour + time.Minute, true},
+		{"Resets in 7d", 7 * 24 * time.Hour, true},
+		{"resets in 30m 20s", 30*time.Minute + 20*time.Second + time.Minute, true},
+		{"You've used all your included credits. Top up to keep sending requests", 0, false},
+		{"", 0, false},
+	}
+	for _, tc := range cases {
+		got, ok := parseQuotaResetHint(tc.msg)
+		require.Equal(t, tc.ok, ok, tc.msg)
+		require.Equal(t, tc.want, got, tc.msg)
+	}
 }
