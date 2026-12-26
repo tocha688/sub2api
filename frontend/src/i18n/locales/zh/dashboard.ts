@@ -623,6 +623,13 @@ export default {
     avgLatency: '平均延迟',
     requests: '成功 / 总数',
     lastRequest: '最近请求',
+    speed: '速度',
+    cacheHitRate: '缓存率',
+    hoverHint: '悬停或点击色块查看该次请求详情',
+    sampleSuccess: '成功 · 速度 {tps} tok/s · 延迟 {latency}ms · tokens {input}/{output}',
+    sampleSuccessWithCache: '成功 · 速度 {tps} tok/s · 延迟 {latency}ms · tokens {input}/{output} · 缓存 {cache}%',
+    sampleFailed: '失败{status}：{error}',
+    noSpeed: '—',
     lastError: '最近错误',
     state: {
       operational: '正常',

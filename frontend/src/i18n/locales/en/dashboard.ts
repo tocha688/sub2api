@@ -618,6 +618,13 @@ export default {
     avgLatency: 'Avg latency',
     requests: 'Success / total',
     lastRequest: 'Last request',
+    speed: 'Speed',
+    cacheHitRate: 'Cache hit',
+    hoverHint: 'Hover or tap a bar to see that request detail',
+    sampleSuccess: 'OK · {tps} tok/s · {latency}ms · tokens {input}/{output}',
+    sampleSuccessWithCache: 'OK · {tps} tok/s · {latency}ms · tokens {input}/{output} · cache {cache}%',
+    sampleFailed: 'Failed{status}: {error}',
+    noSpeed: '—',
     lastError: 'Last error',
     state: {
       operational: 'Operational',

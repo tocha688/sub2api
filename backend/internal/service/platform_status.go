@@ -24,7 +24,22 @@ const (
 	platformStatusWindowSeconds = 600
 	// platformStatusPersistInterval 是快照落库间隔。
 	platformStatusPersistInterval = 15 * time.Second
+	// platformStatusRecentSamples 是每个平台保留的最近请求样本数（状态页展示用）。
+	platformStatusRecentSamples = 100
 )
+
+// PlatformRequestSample 是最近一次请求的样本（状态页进度条 + 悬浮详情）。
+type PlatformRequestSample struct {
+	OK              bool      `json:"ok"`
+	LatencyMs       int64     `json:"latency_ms,omitempty"`
+	InputTokens     int       `json:"input_tokens,omitempty"`
+	OutputTokens    int       `json:"output_tokens,omitempty"`
+	CacheReadTokens int       `json:"cache_read_tokens,omitempty"`
+	TokensPerSec    float64   `json:"tokens_per_sec,omitempty"`
+	StatusCode      int       `json:"status_code,omitempty"`
+	Error           string    `json:"error,omitempty"`
+	At              time.Time `json:"at"`
+}
 
 // PlatformStatusSnapshot 是某个平台的被动探测状态（基于用户请求的真实结果）。
 type PlatformStatusSnapshot struct {
@@ -35,7 +50,11 @@ type PlatformStatusSnapshot struct {
 	Failure        int64      `json:"failure"`
 	SuccessRate    float64    `json:"success_rate"`
 	AvgLatencyMs   int64      `json:"avg_latency_ms"`
-	LastStatusCode int        `json:"last_status_code,omitempty"`
+	// TokensPerSec 是最近样本的平均输出速度（tok/s）；CacheHitRate 是最近样本的缓存命中率（0-1）。
+	TokensPerSec   float64                `json:"tokens_per_sec"`
+	CacheHitRate   float64                `json:"cache_hit_rate"`
+	Samples        []PlatformRequestSample `json:"samples,omitempty"`
+	LastStatusCode int                     `json:"last_status_code,omitempty"`
 	LastError      string     `json:"last_error,omitempty"`
 	LastSuccessAt  *time.Time `json:"last_success_at,omitempty"`
 	LastFailureAt  *time.Time `json:"last_failure_at,omitempty"`
@@ -53,6 +72,7 @@ type platformStatusBucket struct {
 
 type platformStatusState struct {
 	buckets        map[int64]*platformStatusBucket
+	samples        []PlatformRequestSample
 	lastStatus     string
 	lastStatusCode int
 	lastError      string
@@ -164,26 +184,81 @@ func (t *PlatformStatusTracker) Record(platform string, success bool, latencyMs 
 		st.buckets[minute] = b
 	}
 	b.Total++
+	sample := PlatformRequestSample{OK: success, At: now}
 	if success {
 		b.Success++
 		if latencyMs > 0 {
 			b.LatencySum += latencyMs
 			b.LatencyCount++
 		}
+		sample.LatencyMs = latencyMs
 		successAt := now
 		st.lastSuccessAt = &successAt
 	} else {
 		b.Failure++
 		st.lastStatusCode = statusCode
 		st.lastError = truncateForLog([]byte(errMsg), 300)
+		sample.StatusCode = statusCode
+		sample.Error = st.lastError
 		failureAt := now
 		st.lastFailureAt = &failureAt
 	}
+	st.appendSampleLocked(sample)
 	requestAt := now
 	st.lastRequestAt = &requestAt
 	st.updatedAt = now
 	t.pruneLocked(st, now)
 	t.dirty = true
+}
+
+// appendSampleLocked 追加一条最近请求样本，只保留最近 platformStatusRecentSamples 条。
+func (st *platformStatusState) appendSampleLocked(sample PlatformRequestSample) {
+	st.samples = append(st.samples, sample)
+	if len(st.samples) > platformStatusRecentSamples {
+		st.samples = st.samples[len(st.samples)-platformStatusRecentSamples:]
+	}
+}
+
+// RecordPlatformUsage 用真实的用量数据补全最近一条成功样本（速度、tokens、缓存）。
+func RecordPlatformUsage(platform string, inputTokens, outputTokens, cacheReadTokens int, durationMs int64) {
+	if t := currentPlatformStatusTracker(); t != nil {
+		t.RecordUsage(platform, inputTokens, outputTokens, cacheReadTokens, durationMs)
+	}
+}
+
+// RecordUsage 把本次请求的 token/耗时补到最近一条成功样本上。
+func (t *PlatformStatusTracker) RecordUsage(platform string, inputTokens, outputTokens, cacheReadTokens int, durationMs int64) {
+	if t == nil {
+		return
+	}
+	platform = strings.TrimSpace(platform)
+	if platform == "" {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	st := t.states[platform]
+	if st == nil {
+		return
+	}
+	for i := len(st.samples) - 1; i >= 0 && i >= len(st.samples)-10; i-- {
+		sample := &st.samples[i]
+		if !sample.OK {
+			continue
+		}
+		if time.Since(sample.At) > 60*time.Second {
+			return
+		}
+		sample.InputTokens = inputTokens
+		sample.OutputTokens = outputTokens
+		sample.CacheReadTokens = cacheReadTokens
+		if durationMs > 0 {
+			sample.LatencyMs = durationMs
+			sample.TokensPerSec = float64(outputTokens) / (float64(durationMs) / 1000)
+		}
+		t.dirty = true
+		return
+	}
 }
 
 func (t *PlatformStatusTracker) pruneLocked(st *platformStatusState, now time.Time) {
@@ -228,6 +303,29 @@ func (t *PlatformStatusTracker) snapshotLocked() []PlatformStatusSnapshot {
 		}
 		if total > 0 {
 			snap.SuccessRate = float64(success) / float64(total)
+		}
+		// 速度与缓存率来自最近样本（成功样本才有 token 数据）。
+		var inputSum, tpsSum, tpsCount int64
+		var cacheReadSum int64
+		for _, sample := range st.samples {
+			if !sample.OK {
+				continue
+			}
+			inputSum += int64(sample.InputTokens)
+			cacheReadSum += int64(sample.CacheReadTokens)
+			if sample.TokensPerSec > 0 {
+				tpsSum += int64(sample.TokensPerSec)
+				tpsCount++
+			}
+		}
+		if inputSum > 0 {
+			snap.CacheHitRate = float64(cacheReadSum) / float64(inputSum)
+		}
+		if tpsCount > 0 {
+			snap.TokensPerSec = float64(tpsSum) / float64(tpsCount)
+		}
+		if len(st.samples) > 0 {
+			snap.Samples = append([]PlatformRequestSample(nil), st.samples...)
 		}
 		switch {
 		case total > 0:
@@ -296,6 +394,7 @@ func (t *PlatformStatusTracker) load(ctx context.Context) {
 		}
 		st := &platformStatusState{
 			buckets:        make(map[int64]*platformStatusBucket),
+			samples:        append([]PlatformRequestSample(nil), snap.Samples...),
 			lastStatus:     snap.Status,
 			lastStatusCode: snap.LastStatusCode,
 			lastError:      snap.LastError,

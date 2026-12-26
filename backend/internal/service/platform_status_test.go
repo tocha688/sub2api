@@ -84,3 +84,35 @@ func TestPlatformStatusTrackerPrunesOldBuckets(t *testing.T) {
 	require.Equal(t, int64(0), snaps[0].Total, "窗口外的桶应被清理")
 	require.Equal(t, PlatformStatusUnknown, snaps[0].Status)
 }
+
+func TestPlatformStatusTrackerSamplesAndUsage(t *testing.T) {
+	t.Cleanup(func() { InitPlatformStatusTracker(nil) })
+	tracker := InitPlatformStatusTracker(nil)
+
+	tracker.Record("nvidia", true, 100, 0, "")
+	tracker.RecordUsage("nvidia", 1000, 200, 600, 2000)
+	tracker.Record("nvidia", false, 0, 429, "rate limited")
+
+	snaps := tracker.Snapshot()
+	require.Len(t, snaps[0].Samples, 2)
+	okSample := snaps[0].Samples[0]
+	require.True(t, okSample.OK)
+	require.Equal(t, 1000, okSample.InputTokens)
+	require.Equal(t, 200, okSample.OutputTokens)
+	require.Equal(t, 600, okSample.CacheReadTokens)
+	require.InDelta(t, 100.0, okSample.TokensPerSec, 0.01, "200 tokens / 2s")
+	require.InDelta(t, 0.6, snaps[0].CacheHitRate, 0.001)
+	require.InDelta(t, 100.0, snaps[0].TokensPerSec, 0.01)
+
+	failed := snaps[0].Samples[1]
+	require.False(t, failed.OK)
+	require.Equal(t, 429, failed.StatusCode)
+	require.Equal(t, "rate limited", failed.Error)
+
+	// 只保留最近 100 条样本。
+	for i := 0; i < 120; i++ {
+		tracker.Record("nvidia", true, 10, 0, "")
+	}
+	snaps = tracker.Snapshot()
+	require.Len(t, snaps[0].Samples, platformStatusRecentSamples)
+}

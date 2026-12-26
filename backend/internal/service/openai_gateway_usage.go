@@ -184,6 +184,14 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if s.rateLimitService != nil && input.Account != nil && input.Account.Platform == PlatformOpenAI {
 		s.rateLimitService.ResetOpenAI403Counter(ctx, input.Account.ID)
 	}
+	// 平台状态被动探测：把本次请求的 token/耗时/缓存命中补到最近一条成功样本上。
+	if input.Account != nil {
+		RecordPlatformUsage(input.Account.Platform,
+			result.Usage.InputTokens,
+			result.Usage.OutputTokens,
+			result.Usage.CacheReadInputTokens,
+			result.Duration.Milliseconds())
+	}
 
 	apiKey := input.APIKey
 	user := input.User

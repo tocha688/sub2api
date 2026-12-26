@@ -50,7 +50,15 @@
             </span>
           </div>
 
-          <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+          <dl class="mt-3 grid grid-cols-3 gap-x-3 gap-y-2 text-xs">
+            <div>
+              <dt class="text-gray-500 dark:text-dark-400">{{ t('platformStatus.speed') }}</dt>
+              <dd class="mt-0.5 font-medium text-gray-900 dark:text-white">{{ speedText(item) }}</dd>
+            </div>
+            <div>
+              <dt class="text-gray-500 dark:text-dark-400">{{ t('platformStatus.cacheHitRate') }}</dt>
+              <dd class="mt-0.5 font-medium text-gray-900 dark:text-white">{{ cacheText(item) }}</dd>
+            </div>
             <div>
               <dt class="text-gray-500 dark:text-dark-400">{{ t('platformStatus.successRate') }}</dt>
               <dd class="mt-0.5 font-medium text-gray-900 dark:text-white">{{ rateText(item) }}</dd>
@@ -69,12 +77,30 @@
             </div>
           </dl>
 
+          <!-- 最近 100 个请求：一行色块，绿色成功 / 红色失败；悬停看详情 -->
+          <div class="mt-3 flex h-7 items-stretch gap-[2px]" @mouseleave="clearHovered(item.platform)">
+            <button
+              v-for="i in RECENT_SLOTS"
+              :key="i"
+              type="button"
+              class="min-w-0 flex-1 rounded-[1px] transition-opacity"
+              :class="slotClass(item, i - 1)"
+              :title="slotTitle(item, i - 1)"
+              @mouseenter="hoverSlot(item, i - 1)"
+              @focus="hoverSlot(item, i - 1)"
+              @click="hoverSlot(item, i - 1)"
+            ></button>
+          </div>
           <p
-            v-if="item.last_error"
-            class="mt-2 break-all text-xs text-red-500 dark:text-red-400"
-            :title="item.last_error"
+            class="mt-1.5 min-h-[1rem] break-all text-xs"
+            :class="hoveredOn(item.platform) && hovered?.sample && !hovered.sample.ok
+              ? 'text-red-500 dark:text-red-400'
+              : 'text-gray-500 dark:text-dark-400'"
           >
-            {{ item.last_error }}
+            <template v-if="hoveredOn(item.platform) && hovered?.sample">
+              {{ sampleDetail(hovered.sample) }}
+            </template>
+            <template v-else>{{ t('platformStatus.hoverHint') }}</template>
           </p>
         </div>
       </div>
@@ -94,12 +120,15 @@ import { formatDateTime } from '@/utils/format'
 import { platformDisplayName } from '@/constants/platformCatalog'
 import {
   list as listPlatformStatus,
+  type PlatformRequestSample,
   type PlatformStatusSnapshot,
   type PlatformStatusValue
 } from '@/api/platformStatus'
 
 const { t } = useI18n()
 const appStore = useAppStore()
+
+const RECENT_SLOTS = 100
 
 const STATUS_BADGE: Record<PlatformStatusValue, string> = {
   operational: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
@@ -110,6 +139,71 @@ const STATUS_BADGE: Record<PlatformStatusValue, string> = {
 
 const items = ref<PlatformStatusSnapshot[]>([])
 const loading = ref(false)
+const hovered = ref<{ platform: string; sample: PlatformRequestSample } | null>(null)
+
+function hoveredOn(platform: string): boolean {
+  return hovered.value?.platform === platform
+}
+
+function hoverSlot(item: PlatformStatusSnapshot, index: number) {
+  const sample = slotSample(item, index)
+  if (!sample) return
+  hovered.value = { platform: item.platform, sample }
+}
+
+function clearHovered(platform: string) {
+  if (hovered.value?.platform === platform) hovered.value = null
+}
+
+/** 最近 100 个请求：不足 100 时左侧补空槽，使最新请求靠右。 */
+function slotSample(item: PlatformStatusSnapshot, index: number): PlatformRequestSample | null {
+  const samples = item.samples ?? []
+  const pad = RECENT_SLOTS - samples.length
+  if (index < pad) return null
+  return samples[index - pad] ?? null
+}
+
+function slotClass(item: PlatformStatusSnapshot, index: number): string {
+  const sample = slotSample(item, index)
+  if (!sample) return 'bg-gray-200 dark:bg-dark-700 opacity-60'
+  if (sample.ok) return 'bg-green-500 hover:opacity-80'
+  if (sample.status_code === 429) return 'bg-amber-500 hover:opacity-80'
+  return 'bg-red-500 hover:opacity-80'
+}
+
+function slotTitle(item: PlatformStatusSnapshot, index: number): string {
+  const sample = slotSample(item, index)
+  if (!sample) return ''
+  return sampleDetail(sample)
+}
+
+function formatTps(value?: number): string {
+  if (!value || value <= 0) return '—'
+  return `${Math.round(value * 10) / 10}`
+}
+
+function sampleDetail(sample: PlatformRequestSample): string {
+  if (!sample.ok) {
+    const status = sample.status_code ? ` (HTTP ${sample.status_code})` : ''
+    return t('platformStatus.sampleFailed', { status, error: sample.error || '' })
+  }
+  const tps = formatTps(sample.tokens_per_sec)
+  const latency = sample.latency_ms ? Math.round(sample.latency_ms) : 0
+  const input = sample.input_tokens ?? 0
+  const output = sample.output_tokens ?? 0
+  const cacheRead = sample.cache_read_tokens ?? 0
+  const params = {
+    tps,
+    latency,
+    input,
+    output,
+    cache: Math.round((cacheRead / Math.max(input, 1)) * 1000) / 10
+  }
+  if (cacheRead > 0 && input > 0) {
+    return t('platformStatus.sampleSuccessWithCache', params)
+  }
+  return t('platformStatus.sampleSuccess', params)
+}
 
 function rateText(item: PlatformStatusSnapshot): string {
   if (!item.total) return '—'
@@ -119,6 +213,18 @@ function rateText(item: PlatformStatusSnapshot): string {
 function latencyText(item: PlatformStatusSnapshot): string {
   if (!item.avg_latency_ms) return '—'
   return `${item.avg_latency_ms}ms`
+}
+
+function speedText(item: PlatformStatusSnapshot): string {
+  const tps = item.tokens_per_sec ?? 0
+  if (tps <= 0) return '—'
+  return `${formatTps(tps)} tok/s`
+}
+
+function cacheText(item: PlatformStatusSnapshot): string {
+  const rate = item.cache_hit_rate ?? 0
+  if (rate <= 0) return '—'
+  return `${Math.round(rate * 1000) / 10}%`
 }
 
 function timeText(value?: string): string {

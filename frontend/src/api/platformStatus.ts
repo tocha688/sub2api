@@ -7,6 +7,18 @@ import { apiClient } from './client'
 
 export type PlatformStatusValue = 'operational' | 'degraded' | 'down' | 'unknown'
 
+export interface PlatformRequestSample {
+  ok: boolean
+  latency_ms?: number
+  input_tokens?: number
+  output_tokens?: number
+  cache_read_tokens?: number
+  tokens_per_sec?: number
+  status_code?: number
+  error?: string
+  at: string
+}
+
 export interface PlatformStatusSnapshot {
   platform: string
   status: PlatformStatusValue
@@ -15,6 +27,12 @@ export interface PlatformStatusSnapshot {
   failure: number
   success_rate: number
   avg_latency_ms: number
+  /** 最近样本的平均输出速度（tok/s）。 */
+  tokens_per_sec?: number
+  /** 最近样本的缓存命中率（0-1）。 */
+  cache_hit_rate?: number
+  /** 最近最多 100 个请求样本（旧 → 新）。 */
+  samples?: PlatformRequestSample[]
   last_status_code?: number
   last_error?: string
   last_success_at?: string
