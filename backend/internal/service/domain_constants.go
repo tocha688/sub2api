@@ -52,6 +52,13 @@ const (
 	PlatformTypeSafe    = domain.PlatformTypeSafe
 	PlatformCommandCode = domain.PlatformCommandCode
 	PlatformCline       = domain.PlatformCline
+	// 内置聚合/托管平台（OpenAI 兼容，多协议 API Key 供应商）。
+	PlatformAMDTokenLab = domain.PlatformAMDTokenLab
+	PlatformNVIDIANIM   = domain.PlatformNVIDIANIM
+	PlatformOpenRouter  = domain.PlatformOpenRouter
+	PlatformTokenRouter = domain.PlatformTokenRouter
+	PlatformMoonMath    = domain.PlatformMoonMath
+	PlatformCapy        = domain.PlatformCapy
 	PlatformComposite   = domain.PlatformComposite
 	// PlatformKiro is retained for unsupported-platform threshold tests and legacy
 	// account rows. Scheduling-threshold evaluation never pauses kiro accounts.
@@ -107,6 +114,36 @@ const (
 	DefaultOpenCodeZenAnthropicBaseURL = "https://opencode.ai/zen"
 	// Command Code 的 Anthropic 端点为 /provider/v1/messages（Claude 系模型只在此端点提供）。
 	DefaultCommandCodeAnthropicBaseURL = "https://api.commandcode.ai/provider"
+)
+
+// 内置聚合/托管平台的默认 base_url。
+//   - Chat Completions / Responses 基址按 buildOpenAIEndpointURL 的版本感知拼接；
+//   - Anthropic 基址按 {base}/v1/messages 朴素拼接（不含 /v1 后缀）。
+const (
+	// AMD Token Lab：OpenAI 兼容 Chat Completions；Anthropic Messages 在根基址；
+	// 不提供原生 Responses（官方文档：/v1/chat/completions，not /v1/responses）。
+	DefaultAMDTokenLabBaseURL          = "https://api.tokenlab.amd.com/v1"
+	DefaultAMDTokenLabAnthropicBaseURL = "https://api.tokenlab.amd.com"
+	// NVIDIA NIM：仅 OpenAI 兼容 Chat Completions。
+	DefaultNVIDIANIMBaseURL = "https://integrate.api.nvidia.com/v1"
+	// OpenRouter：Chat Completions / Responses 共用 /api/v1；Messages 在 /api/v1/messages。
+	DefaultOpenRouterBaseURL          = "https://openrouter.ai/api/v1"
+	DefaultOpenRouterAnthropicBaseURL = "https://openrouter.ai/api"
+	// TokenRouter：Chat Completions / Responses 共用 /v1；Messages 在 /v1/messages（根基址）。
+	DefaultTokenRouterBaseURL          = "https://api.tokenrouter.io/v1"
+	DefaultTokenRouterAnthropicBaseURL = "https://api.tokenrouter.io"
+	// MoonMath Zro：Chat Completions / Responses 共用 /v1；Messages 在 /v1/messages（根基址）。
+	DefaultMoonMathBaseURL          = "https://zro.moonmath.ai/v1"
+	DefaultMoonMathAnthropicBaseURL = "https://zro.moonmath.ai"
+)
+
+// 内置聚合/托管平台管理端连接测试的默认模型（按官方文档的常用模型）。
+const (
+	DefaultAMDTokenLabTestModel = "DeepSeek-V4.1-Flash"
+	DefaultNVIDIANIMTestModel   = "meta/llama-3.1-8b-instruct"
+	DefaultOpenRouterTestModel  = "openrouter/auto"
+	DefaultTokenRouterTestModel = "openai/gpt-5.4-mini"
+	DefaultMoonMathTestModel    = "deepseek-v4.1-flash"
 )
 
 // IsCNProvider 报告 platform 是否为国产 OpenAI 兼容供应商（kimi/zhipu/deepseek/minimax），

@@ -115,6 +115,7 @@ type poolSettings struct {
 	maxConnsPerHost       int           // 每主机最大连接数（含活跃）
 	idleConnTimeout       time.Duration // 空闲连接超时时间
 	responseHeaderTimeout time.Duration // 等待响应头超时时间
+	disableKeepAlives     bool          // 禁用连接复用：每个请求新建连接（账号级 connection_reuse=false）
 }
 
 type openAIHTTP2Settings struct {
@@ -166,6 +167,30 @@ type httpUpstreamService struct {
 	clients map[string]*upstreamClientEntry // 客户端缓存池，key 由隔离策略决定
 	// OpenAI 走 HTTP/HTTPS 代理时的 H2->H1 回退状态（key=标准化 proxyKey）
 	openAIHTTP2Fallbacks sync.Map
+	// disableConnectionReuse 保存账号级「连接不复用」开关（key=accountID）。
+	// 网关在选中/水合账号时写入；客户端缓存键包含该开关，开关变更后下次请求重建客户端。
+	disableConnectionReuse sync.Map
+}
+
+// SetAccountConnectionReuseDisabled 记录账号级「连接不复用」开关。
+// 实现 service 层的账号连接策略注册接口（由网关选中/水合账号时调用）。
+func (s *httpUpstreamService) SetAccountConnectionReuseDisabled(accountID int64, disabled bool) {
+	if s == nil || accountID <= 0 {
+		return
+	}
+	if disabled {
+		s.disableConnectionReuse.Store(accountID, struct{}{})
+	} else {
+		s.disableConnectionReuse.Delete(accountID)
+	}
+}
+
+func (s *httpUpstreamService) accountConnectionReuseDisabled(accountID int64) bool {
+	if s == nil || accountID <= 0 {
+		return false
+	}
+	_, ok := s.disableConnectionReuse.Load(accountID)
+	return ok
 }
 
 // NewHTTPUpstream 创建通用 HTTP 上游服务
@@ -571,6 +596,7 @@ func (s *httpUpstreamService) getClientEntryWithTLS(proxyURL string, accountID i
 	}
 	settings := s.resolvePoolSettings(isolation, accountConcurrency)
 	settings = s.applyProfilePoolSettings(settings, upstreamProfile)
+	settings.disableKeepAlives = s.accountConnectionReuseDisabled(accountID)
 	// TLS 指纹客户端使用独立的缓存键，加 "tls:" 前缀
 	cacheKey := "tls:" + buildCacheKey(isolation, proxyKey, accountID, upstreamProtocolModeDefault)
 	poolKey := buildPoolKey(settings, upstreamProtocolModeDefault) + ":tls"
@@ -734,6 +760,7 @@ func (s *httpUpstreamService) getClientEntry(proxyURL string, accountID int64, a
 	protocolMode := s.resolveProtocolMode(profile, proxyKey, parsedProxy)
 	settings := s.resolvePoolSettings(isolation, accountConcurrency)
 	settings = s.applyProfilePoolSettings(settings, profile)
+	settings.disableKeepAlives = s.accountConnectionReuseDisabled(accountID)
 	// 构建缓存键（根据隔离策略不同）
 	cacheKey := buildCacheKey(isolation, proxyKey, accountID, protocolMode)
 	// 构建连接池配置键（用于检测配置变更）
@@ -1006,6 +1033,9 @@ func buildPoolKey(settings poolSettings, protocolMode string) string {
 		settings.idleConnTimeout,
 		settings.responseHeaderTimeout,
 	)
+	if settings.disableKeepAlives {
+		base += "|noreuse"
+	}
 	if protocolMode == "" || protocolMode == upstreamProtocolModeDefault {
 		return base
 	}
@@ -1402,9 +1432,16 @@ func buildUpstreamTransport(settings poolSettings, proxyURL *url.URL, protocolMo
 		MaxConnsPerHost:       settings.maxConnsPerHost,
 		IdleConnTimeout:       settings.idleConnTimeout,
 		ResponseHeaderTimeout: settings.responseHeaderTimeout,
+		DisableKeepAlives:     settings.disableKeepAlives,
 	}
 	switch protocolMode {
 	case upstreamProtocolModeLongStreamH2, upstreamProtocolModeOpenAIH2:
+		if settings.disableKeepAlives {
+			// 连接不复用：禁用 HTTP/2 多路复用（否则一条连接仍会承载多个请求）。
+			transport.ForceAttemptHTTP2 = false
+			transport.TLSNextProto = make(map[string]func(string, *tls.Conn) http.RoundTripper)
+			break
+		}
 		transport.ForceAttemptHTTP2 = true
 		// 显式配置 http2 并启用 PING 健康探测，剔除代理/NAT 静默掐断的死连接，
 		// 避免请求挂在死连接上直到 TCP 重传超时（分钟级）。
@@ -1468,6 +1505,7 @@ func buildUpstreamTransportWithTLSFingerprint(settings poolSettings, proxyURL *u
 		MaxConnsPerHost:       settings.maxConnsPerHost,
 		IdleConnTimeout:       settings.idleConnTimeout,
 		ResponseHeaderTimeout: settings.responseHeaderTimeout,
+		DisableKeepAlives:     settings.disableKeepAlives,
 		// 禁用默认的 TLS，我们使用自定义的 DialTLSContext
 		ForceAttemptHTTP2: false,
 	}

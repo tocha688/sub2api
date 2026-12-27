@@ -180,22 +180,25 @@ func NewAccountHandler(
 
 // CreateAccountRequest represents create account request
 type CreateAccountRequest struct {
-	Name                    string         `json:"name" binding:"required"`
-	Notes                   *string        `json:"notes"`
-	Platform                string         `json:"platform" binding:"required"`
-	Type                    string         `json:"type" binding:"required,oneof=oauth setup-token apikey upstream bedrock service_account"`
-	Credentials             map[string]any `json:"credentials" binding:"required"`
-	Extra                   map[string]any `json:"extra"`
-	ProxyID                 *int64         `json:"proxy_id"`
-	Concurrency             int            `json:"concurrency"`
-	Priority                int            `json:"priority"`
-	RateMultiplier          *float64       `json:"rate_multiplier"`
-	LoadFactor              *int           `json:"load_factor"`
-	GroupIDs                []int64        `json:"group_ids"`
-	ExpiresAt               *int64         `json:"expires_at"`
-	AutoPauseOnExpired      *bool          `json:"auto_pause_on_expired"`
-	ProbeEnabled            *bool          `json:"upstream_billing_probe_enabled"`
-	ConfirmMixedChannelRisk *bool          `json:"confirm_mixed_channel_risk"` // 用户确认混合渠道风险
+	Name        string         `json:"name" binding:"required"`
+	Notes       *string        `json:"notes"`
+	Platform    string         `json:"platform" binding:"required"`
+	Type        string         `json:"type" binding:"required,oneof=oauth setup-token apikey upstream bedrock service_account"`
+	Credentials map[string]any `json:"credentials" binding:"required"`
+	Extra       map[string]any `json:"extra"`
+	ProxyID     *int64         `json:"proxy_id"`
+	// Proxy 是导入串里 `key|proxy` 的 proxy 部分：代理 ID / 名称 / URL（含 host:port:user:pass）。
+	// 非空时优先于 proxy_id；解析不到现有代理会自动新建。
+	Proxy                   *string  `json:"proxy"`
+	Concurrency             int      `json:"concurrency"`
+	Priority                int      `json:"priority"`
+	RateMultiplier          *float64 `json:"rate_multiplier"`
+	LoadFactor              *int     `json:"load_factor"`
+	GroupIDs                []int64  `json:"group_ids"`
+	ExpiresAt               *int64   `json:"expires_at"`
+	AutoPauseOnExpired      *bool    `json:"auto_pause_on_expired"`
+	ProbeEnabled            *bool    `json:"upstream_billing_probe_enabled"`
+	ConfirmMixedChannelRisk *bool    `json:"confirm_mixed_channel_risk"` // 用户确认混合渠道风险
 }
 
 // UpdateAccountRequest represents update account request
@@ -1113,6 +1116,7 @@ func (h *AccountHandler) Create(c *gin.Context) {
 			Credentials:           req.Credentials,
 			Extra:                 req.Extra,
 			ProxyID:               req.ProxyID,
+			Proxy:                 req.Proxy,
 			Concurrency:           req.Concurrency,
 			Priority:              req.Priority,
 			RateMultiplier:        req.RateMultiplier,
@@ -2216,6 +2220,7 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 				Credentials:           item.Credentials,
 				Extra:                 item.Extra,
 				ProxyID:               item.ProxyID,
+				Proxy:                 item.Proxy,
 				Concurrency:           item.Concurrency,
 				Priority:              item.Priority,
 				RateMultiplier:        item.RateMultiplier,

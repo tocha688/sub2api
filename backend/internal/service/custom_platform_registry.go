@@ -127,6 +127,10 @@ func (r *CustomPlatformRegistry) store(platforms []*CustomPlatform) {
 
 func cloneCustomPlatform(p *CustomPlatform) *CustomPlatform {
 	out := *p
+	if p.DefaultProxyID != nil {
+		proxyID := *p.DefaultProxyID
+		out.DefaultProxyID = &proxyID
+	}
 	if len(p.Models) > 0 {
 		out.Models = make([]string, len(p.Models))
 		copy(out.Models, p.Models)

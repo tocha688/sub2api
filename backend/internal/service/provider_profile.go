@@ -226,6 +226,81 @@ var providerProfiles = map[string]*ProviderProfile{
 			},
 		},
 	},
+	PlatformAMDTokenLab: {
+		Platform:         PlatformAMDTokenLab,
+		DefaultMode:      AccountModePayG,
+		Routing:          ProviderRoutingByInbound,
+		DefaultTestModel: DefaultAMDTokenLabTestModel,
+		// OpenAI 兼容 Chat Completions + Anthropic Messages；不提供原生 Responses。
+		Modes: map[string]ProviderEndpoints{
+			AccountModePayG: {
+				BaseURLs: map[string]string{
+					APIProtocolChatCompletions: DefaultAMDTokenLabBaseURL,
+					APIProtocolAnthropic:       DefaultAMDTokenLabAnthropicBaseURL,
+				},
+			},
+		},
+	},
+	PlatformNVIDIANIM: {
+		Platform:         PlatformNVIDIANIM,
+		DefaultMode:      AccountModePayG,
+		Routing:          ProviderRoutingByInbound,
+		DefaultTestModel: DefaultNVIDIANIMTestModel,
+		// NVIDIA NIM 只提供 OpenAI 兼容 Chat Completions。
+		Modes: map[string]ProviderEndpoints{
+			AccountModePayG: {
+				BaseURLs: map[string]string{
+					APIProtocolChatCompletions: DefaultNVIDIANIMBaseURL,
+				},
+			},
+		},
+	},
+	PlatformOpenRouter: {
+		Platform:         PlatformOpenRouter,
+		DefaultMode:      AccountModePayG,
+		Routing:          ProviderRoutingByInbound,
+		DefaultTestModel: DefaultOpenRouterTestModel,
+		// Chat Completions / Responses 共用 /api/v1 基址；Messages 在 /api/v1/messages。
+		Modes: map[string]ProviderEndpoints{
+			AccountModePayG: {
+				BaseURLs: map[string]string{
+					APIProtocolChatCompletions: DefaultOpenRouterBaseURL,
+					APIProtocolResponses:       DefaultOpenRouterBaseURL,
+					APIProtocolAnthropic:       DefaultOpenRouterAnthropicBaseURL,
+				},
+			},
+		},
+	},
+	PlatformTokenRouter: {
+		Platform:         PlatformTokenRouter,
+		DefaultMode:      AccountModePayG,
+		Routing:          ProviderRoutingByInbound,
+		DefaultTestModel: DefaultTokenRouterTestModel,
+		Modes: map[string]ProviderEndpoints{
+			AccountModePayG: {
+				BaseURLs: map[string]string{
+					APIProtocolChatCompletions: DefaultTokenRouterBaseURL,
+					APIProtocolResponses:       DefaultTokenRouterBaseURL,
+					APIProtocolAnthropic:       DefaultTokenRouterAnthropicBaseURL,
+				},
+			},
+		},
+	},
+	PlatformMoonMath: {
+		Platform:         PlatformMoonMath,
+		DefaultMode:      AccountModePayG,
+		Routing:          ProviderRoutingByInbound,
+		DefaultTestModel: DefaultMoonMathTestModel,
+		Modes: map[string]ProviderEndpoints{
+			AccountModePayG: {
+				BaseURLs: map[string]string{
+					APIProtocolChatCompletions: DefaultMoonMathBaseURL,
+					APIProtocolResponses:       DefaultMoonMathBaseURL,
+					APIProtocolAnthropic:       DefaultMoonMathAnthropicBaseURL,
+				},
+			},
+		},
+	},
 }
 
 // customPlatformRegistryRef 是运行时自定义平台注册表的进程级引用，由

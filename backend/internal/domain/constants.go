@@ -37,7 +37,20 @@ const (
 	PlatformCommandCode = "command_code"
 	// PlatformCline 是 Cline API（多模型聚合，OpenAI 兼容 Chat Completions；按量积分计费，
 	// 另有 ClinePass 订阅）。
-	PlatformCline     = "cline"
+	PlatformCline = "cline"
+	// PlatformAMDTokenLab 是 AMD Token Lab（AMD GPU 开源模型，OpenAI 兼容 + Anthropic Messages）。
+	PlatformAMDTokenLab = "amd_token_lab"
+	// PlatformNVIDIANIM 是 NVIDIA NIM（build.nvidia.com，OpenAI 兼容 Chat Completions）。
+	PlatformNVIDIANIM = "nvidia_nim"
+	// PlatformOpenRouter 是 OpenRouter（多模型聚合网关，OpenAI 兼容 + Anthropic Messages）。
+	PlatformOpenRouter = "openrouter"
+	// PlatformTokenRouter 是 TokenRouter（多模型聚合网关，OpenAI 兼容 + Anthropic Messages）。
+	PlatformTokenRouter = "tokenrouter"
+	// PlatformMoonMath 是 MoonMath Zro（多模型聚合网关，OpenAI 兼容 + Anthropic Messages）。
+	PlatformMoonMath = "moonmath"
+	// PlatformCapy 是 Capy（桌面客户端协议：Clerk 会话凭据 + device tunnel + jam 线程；
+	// 上游适配在 OpenAI 网关的 Capy transport 层完成，账号保存 Clerk 会话而非 API Key）。
+	PlatformCapy      = "capy"
 	PlatformComposite = "composite"
 )
 

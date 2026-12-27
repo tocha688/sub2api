@@ -1616,6 +1616,8 @@ export interface CreateAccountRequest {
   credentials: Record<string, unknown>
   extra?: Record<string, unknown>
   proxy_id?: number | null
+  /** 导入串里 key|proxy 的 proxy 部分：代理 ID / 名称 / URL（http(s)://、socks5(h)://、host:port:user:pass）。 */
+  proxy?: string | null
   concurrency?: number
   load_factor?: number | null
   priority?: number

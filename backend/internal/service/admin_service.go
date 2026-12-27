@@ -413,14 +413,18 @@ type UpdateGroupInput struct {
 }
 
 type CreateAccountInput struct {
-	ProxyMode          string // 受限写入在验权后选择代理。
-	Name               string
-	Notes              *string
-	Platform           string
-	Type               string
-	Credentials        map[string]any
-	Extra              map[string]any
-	ProxyID            *int64
+	ProxyMode   string // 受限写入在验权后选择代理。
+	Name        string
+	Notes       *string
+	Platform    string
+	Type        string
+	Credentials map[string]any
+	Extra       map[string]any
+	ProxyID     *int64
+	// Proxy 是导入串里的代理引用（`key|proxy` 的 proxy 部分）：
+	// 代理 ID / 代理名称 / 代理 URL（http(s)://、socks5(h)://、host:port:user:pass）。
+	// 非空时优先于 ProxyID，解析到现有代理或自动新建代理后绑定。
+	Proxy              *string
 	Concurrency        int
 	Priority           int
 	RateMultiplier     *float64 // 账号计费倍率（>=0，允许 0）

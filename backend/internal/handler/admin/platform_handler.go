@@ -85,6 +85,10 @@ func (h *PlatformHandler) Create(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
+	if err := h.validateDefaultProxy(c.Request.Context(), &req); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
 	if err := h.registry.Upsert(c.Request.Context(), &req, true); err != nil {
 		response.ErrorFrom(c, infraerrors.BadRequest("CUSTOM_PLATFORM_INVALID", err.Error()))
 		return
@@ -130,6 +134,29 @@ func (h *PlatformHandler) ensureDefaultGroup(ctx context.Context, platformID, di
 	return created.ID, nil
 }
 
+// validateDefaultProxy 校验 default_proxy_mode=specified 时指定的代理存在。
+func (h *PlatformHandler) validateDefaultProxy(ctx context.Context, p *service.CustomPlatform) error {
+	if p == nil || p.DefaultProxyID == nil {
+		return nil
+	}
+	if strings.ToLower(strings.TrimSpace(p.DefaultProxyMode)) != service.PlatformDefaultProxyModeSpecified {
+		return nil
+	}
+	if *p.DefaultProxyID <= 0 {
+		return nil // 交给 CustomPlatform.Validate 报「specified 需要 proxy_id」
+	}
+	if h.adminService == nil {
+		return nil
+	}
+	if _, err := h.adminService.GetProxy(ctx, *p.DefaultProxyID); err != nil {
+		return infraerrors.BadRequest(
+			"CUSTOM_PLATFORM_DEFAULT_PROXY_NOT_FOUND",
+			fmt.Sprintf("default proxy #%d not found", *p.DefaultProxyID),
+		)
+	}
+	return nil
+}
+
 func errorString(err error) string {
 	if err == nil {
 		return ""
@@ -166,6 +193,10 @@ func (h *PlatformHandler) Update(c *gin.Context) {
 		return
 	}
 	req.ID = id
+	if err := h.validateDefaultProxy(c.Request.Context(), &req); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
 	if err := h.registry.Upsert(c.Request.Context(), &req, false); err != nil {
 		response.ErrorFrom(c, infraerrors.BadRequest("CUSTOM_PLATFORM_INVALID", err.Error()))
 		return

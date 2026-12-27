@@ -16,6 +16,16 @@ import (
 // 值为 JSON 数组（[]CustomPlatform），由平台管理页维护。
 const SettingKeyCustomPlatforms = "custom_platforms"
 
+// 平台默认出口代理模式（CustomPlatform.DefaultProxyMode）。
+const (
+	// PlatformDefaultProxyModeNone 不使用代理（默认）。
+	PlatformDefaultProxyModeNone = "none"
+	// PlatformDefaultProxyModeSpecified 绑定 DefaultProxyID 指定的代理。
+	PlatformDefaultProxyModeSpecified = "specified"
+	// PlatformDefaultProxyModePool 从 IP 池（启用且未过期的代理）自动选择，最少使用优先。
+	PlatformDefaultProxyModePool = "pool"
+)
+
 // CustomPlatform 是运行时可增删改的平台配置。
 //
 // 设计约束：自定义平台一律经 OpenAI 网关转发（Gateway 恒为 openai），只提供
@@ -68,6 +78,14 @@ type CustomPlatform struct {
 	//   - -1 = 直接停止（永久标记错误，需人工恢复）
 	//   - >0 = 临时停调到 now + 该秒数，到期自动恢复（如 5h=18000、24h=86400、7d=604800）
 	DefaultQuotaResetSeconds int `json:"default_quota_reset_seconds,omitempty"`
+	// DefaultProxyMode 控制该平台新账号的默认出口代理：
+	//   - "none"（默认）：不使用代理，账号直连
+	//   - "specified"：绑定 DefaultProxyID 指定的代理
+	//   - "pool"：从 IP 池（启用且未过期的代理）自动选择，最少使用优先
+	// 账号创建时显式指定 proxy_id / proxy 串的，以账号上的为准。
+	DefaultProxyMode string `json:"default_proxy_mode,omitempty"`
+	// DefaultProxyID 是 DefaultProxyMode=specified 时绑定的代理 ID。
+	DefaultProxyID *int64 `json:"default_proxy_id,omitempty"`
 	// Notes 是平台备注；账号创建时继承为账号备注（账号上已填写的优先）。
 	Notes string `json:"notes,omitempty"`
 
@@ -111,6 +129,22 @@ func (p *CustomPlatform) Validate() error {
 	p.Gateway = strings.TrimSpace(strings.ToLower(p.Gateway))
 	p.DefaultTestModel = strings.TrimSpace(p.DefaultTestModel)
 	p.Notes = strings.TrimSpace(p.Notes)
+	p.DefaultProxyMode = strings.ToLower(strings.TrimSpace(p.DefaultProxyMode))
+	if p.DefaultProxyMode == "" {
+		p.DefaultProxyMode = PlatformDefaultProxyModeNone
+	}
+	switch p.DefaultProxyMode {
+	case PlatformDefaultProxyModeNone:
+		p.DefaultProxyID = nil
+	case PlatformDefaultProxyModeSpecified:
+		if p.DefaultProxyID == nil || *p.DefaultProxyID <= 0 {
+			return errors.New("default_proxy_id is required when default_proxy_mode is specified")
+		}
+	case PlatformDefaultProxyModePool:
+		p.DefaultProxyID = nil
+	default:
+		return errors.New("default_proxy_mode must be one of: none, specified, pool")
+	}
 
 	if !platformIDPattern.MatchString(p.ID) {
 		return fmt.Errorf("platform id must match %s (lowercase letters, digits, underscore; 2-32 chars)", platformIDPattern.String())

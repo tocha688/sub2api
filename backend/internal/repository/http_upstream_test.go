@@ -1045,3 +1045,40 @@ func TestHTTPUpstreamPublicHostsOnlyValidatesEveryRedirectHop(t *testing.T) {
 	require.NoError(t, client.CheckRedirect(publicHop, via))
 	require.Error(t, client.CheckRedirect(publicHop, make([]*http.Request, 10)), "redirect chain stays capped")
 }
+
+func TestHTTPUpstreamAccountDisableConnectionReuse(t *testing.T) {
+	upstream, ok := NewHTTPUpstream(nil).(*httpUpstreamService)
+	require.True(t, ok)
+
+	entry1, err := upstream.getClientEntry("", 11, 1, service.HTTPUpstreamProfileDefault, false, false)
+	require.NoError(t, err)
+	require.False(t, entry1.client.Transport.(*http.Transport).DisableKeepAlives)
+
+	upstream.SetAccountConnectionReuseDisabled(11, true)
+	entry2, err := upstream.getClientEntry("", 11, 1, service.HTTPUpstreamProfileDefault, false, false)
+	require.NoError(t, err)
+	require.NotSame(t, entry1, entry2, "poolKey includes the reuse flag so the client is rebuilt")
+	require.True(t, entry2.client.Transport.(*http.Transport).DisableKeepAlives)
+
+	entry3, err := upstream.getClientEntry("", 12, 1, service.HTTPUpstreamProfileDefault, false, false)
+	require.NoError(t, err)
+	require.False(t, entry3.client.Transport.(*http.Transport).DisableKeepAlives, "other accounts keep connection reuse")
+
+	tlsEntry, err := upstream.getClientEntryWithTLS("", 11, 1, &tlsfingerprint.Profile{Name: "test"}, service.HTTPUpstreamProfileDefault, false, false)
+	require.NoError(t, err)
+	require.True(t, tlsEntry.client.Transport.(*http.Transport).DisableKeepAlives, "TLS fingerprint transport also disables reuse")
+
+	upstream.SetAccountConnectionReuseDisabled(11, false)
+	entry4, err := upstream.getClientEntry("", 11, 1, service.HTTPUpstreamProfileDefault, false, false)
+	require.NoError(t, err)
+	require.False(t, entry4.client.Transport.(*http.Transport).DisableKeepAlives)
+}
+
+func TestBuildUpstreamTransportDisableKeepAlivesDisablesHTTP2(t *testing.T) {
+	settings := defaultPoolSettings(nil)
+	settings.disableKeepAlives = true
+	tr, err := buildUpstreamTransport(settings, nil, upstreamProtocolModeOpenAIH2)
+	require.NoError(t, err)
+	require.True(t, tr.DisableKeepAlives)
+	require.False(t, tr.ForceAttemptHTTP2, "connection reuse disabled must not multiplex requests on one HTTP/2 connection")
+}

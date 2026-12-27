@@ -2159,7 +2159,13 @@ func (s *AccountTestService) testOpenAIChatCompletionsConnection(
 		proxyURL = account.Proxy.URL()
 	}
 
-	resp, err := s.httpUpstream.DoWithTLS(req, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
+	var resp *http.Response
+	if account.Platform == PlatformCapy {
+		// Capy 账号没有真实 /v1/chat/completions 端点：与网关转发共用 jam transport。
+		resp, err = forwardCapyOpenAIRequest(req.Context(), req, proxyURL, account, s.accountRepo)
+	} else {
+		resp, err = s.httpUpstream.DoWithTLS(req, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
+	}
 	if err != nil {
 		return s.sendErrorAndEnd(c, fmt.Sprintf("Chat Completions API (/v1/chat/completions) request failed: %s", err.Error()))
 	}

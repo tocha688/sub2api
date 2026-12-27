@@ -24,6 +24,10 @@
             ? t('admin.platforms.addKeys.duplicateNotice', { unique: uniqueKeys.length, dup: duplicateCount })
             : t('admin.platforms.addKeys.parsedCount', { count: uniqueKeys.length }) }}
         </p>
+        <p class="mt-1 text-xs text-gray-500 dark:text-dark-400" data-testid="platform-add-keys-proxy-hint">
+          {{ t('admin.platforms.addKeys.proxyHint') }}
+          {{ defaultProxyHint }}
+        </p>
       </div>
 
       <!-- 并发/优先级等由平台「账号默认值」统一决定，这里不再单独填写 -->
@@ -105,15 +109,32 @@ const errorMessage = ref('')
 const skippedMessage = ref('')
 const result = ref<{ success: number; skipped: number; failed: number } | null>(null)
 
-interface ParsedKey { key: string }
+interface ParsedKey { key: string; proxy: string }
 
-/** 每行一个 key；空行与 # 开头的行忽略。 */
+/** 每行一个 key，可写成 `key|proxy`（第一个 | 前是 key，后面是代理）；空行与 # 开头的行忽略。 */
 const parsedLines = computed<ParsedKey[]>(() => {
   return keysInput.value
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('#'))
-    .map((line) => ({ key: line }))
+    .map((line) => {
+      const sep = line.indexOf('|')
+      if (sep < 0) return { key: line, proxy: '' }
+      return { key: line.slice(0, sep).trim(), proxy: line.slice(sep + 1).trim() }
+    })
+    .filter((item) => item.key !== '')
+})
+
+/** 平台级默认代理说明：未在行内指定代理的 Key 按它走。 */
+const defaultProxyHint = computed(() => {
+  const mode = props.platform?.default_proxy_mode || 'none'
+  if (mode === 'specified') {
+    return t('admin.platforms.addKeys.defaultProxySpecified', { id: props.platform?.default_proxy_id ?? '-' })
+  }
+  if (mode === 'pool') {
+    return t('admin.platforms.addKeys.defaultProxyPool')
+  }
+  return t('admin.platforms.addKeys.defaultProxyNone')
 })
 
 const uniqueKeys = computed<ParsedKey[]>(() => {
@@ -162,6 +183,10 @@ async function handleSubmit() {
       platform: props.platformId,
       type: 'apikey' as const,
       credentials: { api_key: item.key },
+      // 行内 `key|proxy` 指定了代理就带上；没带则后端按平台默认代理补齐。
+      ...(item.proxy ? { proxy: item.proxy } : {}),
+      // 每把导入的 Key 连接不复用：每个请求新建连接，配合按连接轮换的住宅代理换出口 IP。
+      extra: { connection_reuse: false },
       // 并发/优先级统一用平台「账号默认值」：传 0 让后端按平台配置填充。
       concurrency: 0,
       priority: 0

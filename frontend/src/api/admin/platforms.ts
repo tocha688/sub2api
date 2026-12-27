@@ -32,6 +32,10 @@ export interface CustomPlatform {
   default_min_request_interval_seconds?: number
   /** 额度用尽（402）处理：0 = 不处理，-1 = 直接停止（永久错误），>0 = 冷却该秒数后自动恢复。 */
   default_quota_reset_seconds?: number
+  /** 平台默认出口代理：none（默认，不使用）/ specified（指定 default_proxy_id）/ pool（IP 池自动选择）。 */
+  default_proxy_mode?: 'none' | 'specified' | 'pool'
+  /** default_proxy_mode=specified 时绑定的代理 ID。 */
+  default_proxy_id?: number | null
   /** 平台备注：账号创建时继承为账号备注。 */
   notes?: string
   /** 平台级模型定价：分组/渠道未定价时生效。 */

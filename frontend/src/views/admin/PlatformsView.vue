@@ -469,6 +469,22 @@
               />
               <p class="input-hint">{{ t('admin.platforms.accountDefaults.quotaResetSecondsHint') }}</p>
             </div>
+            <div>
+              <label class="input-label">{{ t('admin.platforms.accountDefaults.defaultProxy') }}</label>
+              <select v-model="form.default_proxy_mode" class="input" data-testid="platform-default-proxy-mode">
+                <option value="none">{{ t('admin.platforms.accountDefaults.defaultProxyModeNone') }}</option>
+                <option value="specified">{{ t('admin.platforms.accountDefaults.defaultProxyModeSpecified') }}</option>
+                <option value="pool">{{ t('admin.platforms.accountDefaults.defaultProxyModePool') }}</option>
+              </select>
+              <div v-if="form.default_proxy_mode === 'specified'" class="mt-2">
+                <ProxySelector
+                  :model-value="form.default_proxy_id ?? null"
+                  :proxies="proxies"
+                  @update:model-value="form.default_proxy_id = $event"
+                />
+              </div>
+              <p class="input-hint">{{ t('admin.platforms.accountDefaults.defaultProxyHint') }}</p>
+            </div>
             <div class="flex items-center justify-between">
               <span class="text-sm text-gray-700 dark:text-dark-200">
                 {{ t('admin.platforms.accountDefaults.probeEnabled') }}
@@ -713,6 +729,7 @@ import { useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
+import ProxySelector from '@/components/common/ProxySelector.vue'
 import Toggle from '@/components/common/Toggle.vue'
 import Icon from '@/components/icons/Icon.vue'
 import PricingEntryCard from '@/components/admin/channel/PricingEntryCard.vue'
@@ -727,6 +744,7 @@ import {
 import { adminAPI } from '@/api/admin'
 import type { CustomPlatform } from '@/api/admin/platforms'
 import type { ChannelModelPricing } from '@/api/admin/channels'
+import type { Proxy } from '@/types'
 import { setPlatformCatalog } from '@/constants/platformCatalog'
 import { useAppStore } from '@/stores/app'
 
@@ -735,6 +753,7 @@ const appStore = useAppStore()
 const router = useRouter()
 
 const platforms = ref<CustomPlatform[]>([])
+const proxies = ref<Proxy[]>([])
 const loading = ref(false)
 const saving = ref(false)
 
@@ -858,6 +877,8 @@ function emptyForm(): CustomPlatform {
     default_pool_mode_retry_count: undefined,
     default_min_request_interval_seconds: undefined,
     default_quota_reset_seconds: undefined,
+    default_proxy_mode: 'none',
+    default_proxy_id: null,
     notes: ''
   }
 }
@@ -1094,9 +1115,18 @@ async function load() {
   }
 }
 
+async function loadProxies() {
+  try {
+    proxies.value = await adminAPI.proxies.getAll()
+  } catch {
+    proxies.value = []
+  }
+}
+
 function openCreate() {
   editing.value = false
   form.value = emptyForm()
+  void loadProxies()
   modelList.value = []
   modelSearch.value = ''
   selectedModels.value = []
@@ -1111,7 +1141,12 @@ function openCreate() {
 
 function openEdit(platform: CustomPlatform) {
   editing.value = true
-  form.value = { ...platform }
+  form.value = {
+    ...platform,
+    default_proxy_mode: platform.default_proxy_mode || 'none',
+    default_proxy_id: platform.default_proxy_id ?? null
+  }
+  void loadProxies()
   modelList.value = [...(platform.models ?? [])]
   modelSearch.value = ''
   selectedModels.value = []
@@ -1155,6 +1190,11 @@ async function handleSubmit() {
     default_pool_mode_retry_count: numberOrUndefined(form.value.default_pool_mode_retry_count),
     default_min_request_interval_seconds: numberOrUndefined(form.value.default_min_request_interval_seconds),
     default_quota_reset_seconds: numberOrUndefined(form.value.default_quota_reset_seconds),
+    default_proxy_mode: form.value.default_proxy_mode || 'none',
+    default_proxy_id:
+      form.value.default_proxy_mode === 'specified'
+        ? (numberOrUndefined(form.value.default_proxy_id) ?? null)
+        : null,
     models: parsedModels.value,
     model_mapping: parsedMapping.value,
     model_pricing: pricingToAPI(effectivePricing)

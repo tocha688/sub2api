@@ -17,15 +17,17 @@ var (
 		PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformTypeSafe,
 		PlatformCommandCode,
 		PlatformCline,
+		PlatformAMDTokenLab, PlatformNVIDIANIM, PlatformOpenRouter, PlatformTokenRouter, PlatformMoonMath,
 	}
 	legacySchedulerSnapshotPlatforms = []string{
 		PlatformAnthropic, PlatformGemini, PlatformOpenAI, PlatformAntigravity, PlatformGrok,
 		PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformTypeSafe,
 		PlatformCommandCode,
 		PlatformCline,
+		PlatformAMDTokenLab, PlatformNVIDIANIM, PlatformOpenRouter, PlatformTokenRouter, PlatformMoonMath,
 	}
 	legacyCompositeMatchingPlatforms = legacySchedulerSnapshotPlatforms
-	legacyMultiProtocolProviders     = []string{PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode, PlatformCline}
+	legacyMultiProtocolProviders     = []string{PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode, PlatformCline, PlatformAMDTokenLab, PlatformNVIDIANIM, PlatformOpenRouter, PlatformTokenRouter, PlatformMoonMath}
 	platformProbeValues              = append(append([]string{}, legacyAllPlatforms...), PlatformComposite, "", "moonshot", "Kimi", "openai ", "glm", "bogus")
 	platformProbeAccountTypes        = []string{AccountTypeAPIKey, AccountTypeOAuth, AccountTypeSetupToken, AccountTypeUpstream, ""}
 )
@@ -39,12 +41,16 @@ func legacyIsCNProvider(platform string) bool {
 }
 
 func legacyIsOpenAICompatible(platform string) bool {
-	return platform == PlatformOpenAI || platform == PlatformGrok || legacyIsCNProvider(platform) || platform == PlatformOpenCodeGo || platform == PlatformCommandCode || platform == PlatformCline
+	return platform == PlatformOpenAI || platform == PlatformGrok || legacyIsCNProvider(platform) ||
+		platform == PlatformOpenCodeGo || platform == PlatformCommandCode || platform == PlatformCline ||
+		platform == PlatformAMDTokenLab || platform == PlatformNVIDIANIM || platform == PlatformOpenRouter ||
+		platform == PlatformTokenRouter || platform == PlatformMoonMath
 }
 
 func legacyNormalizeOpenAICompatiblePlatform(platform string) string {
 	switch platform {
-	case PlatformGrok, PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode, PlatformCline:
+	case PlatformGrok, PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode, PlatformCline,
+		PlatformAMDTokenLab, PlatformNVIDIANIM, PlatformOpenRouter, PlatformTokenRouter, PlatformMoonMath:
 		return platform
 	}
 	return PlatformOpenAI
@@ -57,7 +63,8 @@ func legacyIsUpstreamBillingProbeIdentity(platform, accountType string) bool {
 	switch platform {
 	case PlatformOpenAI, PlatformAnthropic, PlatformGemini, PlatformAntigravity, PlatformGrok,
 		PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo,
-		PlatformTypeSafe, PlatformCommandCode, PlatformCline:
+		PlatformTypeSafe, PlatformCommandCode, PlatformCline,
+		PlatformAMDTokenLab, PlatformNVIDIANIM, PlatformOpenRouter, PlatformTokenRouter, PlatformMoonMath:
 		return true
 	}
 	return false
@@ -65,7 +72,8 @@ func legacyIsUpstreamBillingProbeIdentity(platform, accountType string) bool {
 
 func legacyIsHeaderOverrideEligible(platform, accountType string) bool {
 	switch platform {
-	case PlatformAnthropic, PlatformOpenAI, PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode, PlatformCline:
+	case PlatformAnthropic, PlatformOpenAI, PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode, PlatformCline,
+		PlatformAMDTokenLab, PlatformNVIDIANIM, PlatformOpenRouter, PlatformTokenRouter, PlatformMoonMath:
 		return accountType == AccountTypeAPIKey
 	case PlatformGrok:
 		return accountType == AccountTypeAPIKey || accountType == AccountTypeOAuth
@@ -125,11 +133,23 @@ func TestProviderProfilesUseOpenAIGateway(t *testing.T) {
 // 转发、探测与计费中"多协议供应商"类判断改为查 profile：现有平台上与改动前的
 // 国产厂商 / 国产厂商 ∪ OpenCode 判断逐一相同。
 func TestProviderProfileAccountPredicatesMatchLegacy(t *testing.T) {
+	// 按入站协议分流的供应商：国产厂商 + Cline + 新增内置聚合/托管平台。
+	legacyByInbound := map[string]bool{
+		PlatformKimi: true, PlatformZhipu: true, PlatformDeepseek: true, PlatformMiniMax: true,
+		PlatformCline:       true,
+		PlatformAMDTokenLab: true, PlatformNVIDIANIM: true, PlatformOpenRouter: true, PlatformTokenRouter: true, PlatformMoonMath: true,
+	}
+	// 多协议 API Key 供应商：按入站分流 + OpenCode/Command Code（按模型分流）。
+	legacyMultiProtocol := map[string]bool{
+		PlatformOpenCodeGo: true, PlatformCommandCode: true,
+	}
+	for platform := range legacyByInbound {
+		legacyMultiProtocol[platform] = true
+	}
 	for _, platform := range platformProbeValues {
 		account := &Account{Platform: platform, Type: AccountTypeAPIKey}
-		// Cline 只有 Chat Completions 一个端点，按入站协议分流（其余入站转换）。
-		require.Equal(t, legacyIsCNProvider(platform) || platform == PlatformCline, account.RoutesProtocolByInbound(), platform)
-		require.Equal(t, legacyIsCNProvider(platform) || platform == PlatformOpenCodeGo || platform == PlatformCommandCode || platform == PlatformCline, account.IsMultiProtocolAPIKey(), platform)
+		require.Equal(t, legacyByInbound[platform], account.RoutesProtocolByInbound(), platform)
+		require.Equal(t, legacyMultiProtocol[platform], account.IsMultiProtocolAPIKey(), platform)
 	}
 	var nilAccount *Account
 	require.False(t, nilAccount.RoutesProtocolByInbound())

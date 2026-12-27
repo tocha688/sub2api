@@ -278,6 +278,103 @@
           }
         ]
       }
+    },
+    {
+      "id": "amd_token_lab",
+      "display_name": "AMD Token Lab",
+      "gateway": "openai",
+      "cn_provider": false,
+      "multi_protocol": {
+        "default_mode": "payg",
+        "routing": "by_inbound",
+        "modes": [
+          {
+            "mode": "payg",
+            "base_urls": {
+              "anthropic": "https://api.tokenlab.amd.com",
+              "chat_completions": "https://api.tokenlab.amd.com/v1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "nvidia_nim",
+      "display_name": "NVIDIA NIM",
+      "gateway": "openai",
+      "cn_provider": false,
+      "multi_protocol": {
+        "default_mode": "payg",
+        "routing": "by_inbound",
+        "modes": [
+          {
+            "mode": "payg",
+            "base_urls": {
+              "chat_completions": "https://integrate.api.nvidia.com/v1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "openrouter",
+      "display_name": "OpenRouter",
+      "gateway": "openai",
+      "cn_provider": false,
+      "multi_protocol": {
+        "default_mode": "payg",
+        "routing": "by_inbound",
+        "modes": [
+          {
+            "mode": "payg",
+            "base_urls": {
+              "anthropic": "https://openrouter.ai/api",
+              "chat_completions": "https://openrouter.ai/api/v1",
+              "responses": "https://openrouter.ai/api/v1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tokenrouter",
+      "display_name": "TokenRouter",
+      "gateway": "openai",
+      "cn_provider": false,
+      "multi_protocol": {
+        "default_mode": "payg",
+        "routing": "by_inbound",
+        "modes": [
+          {
+            "mode": "payg",
+            "base_urls": {
+              "anthropic": "https://api.tokenrouter.io",
+              "chat_completions": "https://api.tokenrouter.io/v1",
+              "responses": "https://api.tokenrouter.io/v1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "moonmath",
+      "display_name": "MoonMath",
+      "gateway": "openai",
+      "cn_provider": false,
+      "multi_protocol": {
+        "default_mode": "payg",
+        "routing": "by_inbound",
+        "modes": [
+          {
+            "mode": "payg",
+            "base_urls": {
+              "anthropic": "https://zro.moonmath.ai",
+              "chat_completions": "https://zro.moonmath.ai/v1",
+              "responses": "https://zro.moonmath.ai/v1"
+            }
+          }
+        ]
+      }
     }
   ],
   "composite_precedence": [
@@ -293,6 +390,11 @@
     "opencode_go",
     "typesafe",
     "command_code",
-    "cline"
+    "cline",
+    "amd_token_lab",
+    "nvidia_nim",
+    "openrouter",
+    "tokenrouter",
+    "moonmath"
   ]
 }

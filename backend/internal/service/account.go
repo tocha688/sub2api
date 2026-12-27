@@ -104,6 +104,24 @@ const openAIEndpointCapabilitiesCredentialKey = "openai_capabilities"
 // absent/null value uses provider observations.
 const GrokMediaEligibleExtraKey = "grok_media_eligible"
 
+// ConnectionReuseExtraKey 控制账号的上游 HTTP 连接是否复用（keep-alive）。
+// 仅当 extra["connection_reuse"] == false 时禁用复用：每个请求新建连接，
+// 配合按连接轮换的住宅代理可让每次请求从不同出口 IP 发出。缺省 / true 保持复用。
+const ConnectionReuseExtraKey = "connection_reuse"
+
+// ConnectionReuseDisabled 报告该账号的上游请求是否禁止连接复用。
+func (a *Account) ConnectionReuseDisabled() bool {
+	if a == nil || a.Extra == nil {
+		return false
+	}
+	if v, ok := a.Extra[ConnectionReuseExtraKey]; ok {
+		if b, ok := v.(bool); ok {
+			return !b
+		}
+	}
+	return false
+}
+
 const (
 	OpenAIAuthModePersonalAccessToken = "personalAccessToken"
 	openAIAuthModeCredentialKey       = "auth_mode"

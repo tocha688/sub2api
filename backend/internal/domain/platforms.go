@@ -48,6 +48,11 @@ var platformList = []PlatformSpec{
 	{ID: PlatformTypeSafe, DisplayName: "TypeSafe / Jev", Gateway: PlatformGatewayAnthropic, LiteLLMProvider: "typesafe"},
 	{ID: PlatformCommandCode, DisplayName: "Command Code", Gateway: PlatformGatewayOpenAI},
 	{ID: PlatformCline, DisplayName: "Cline", Gateway: PlatformGatewayOpenAI},
+	{ID: PlatformAMDTokenLab, DisplayName: "AMD Token Lab", Gateway: PlatformGatewayOpenAI},
+	{ID: PlatformNVIDIANIM, DisplayName: "NVIDIA NIM", Gateway: PlatformGatewayOpenAI},
+	{ID: PlatformOpenRouter, DisplayName: "OpenRouter", Gateway: PlatformGatewayOpenAI},
+	{ID: PlatformTokenRouter, DisplayName: "TokenRouter", Gateway: PlatformGatewayOpenAI},
+	{ID: PlatformMoonMath, DisplayName: "MoonMath", Gateway: PlatformGatewayOpenAI},
 }
 
 var platformIndex = func() map[string]int {
