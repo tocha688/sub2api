@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
@@ -27,12 +28,20 @@ type PlatformHandler struct {
 	channelService *service.ChannelService
 	// testJobs 保存后台模型测试任务（一次性诊断，内存即可）。
 	testJobs *service.PlatformModelTestJobs
+	// accountRepo 供 Capy 模型测试复用网关 transport（换票轮换后回写 client_jwt）。
+	accountRepo service.AccountRepository
 }
 
 // SetPricingDeps 注入定价预览所需的服务（延迟装配，避免改动 wire 签名）。
 func (h *PlatformHandler) SetPricingDeps(billing *service.BillingService, channel *service.ChannelService) {
 	h.billingService = billing
 	h.channelService = channel
+}
+
+// SetAccountRepository 注入账号仓储：Capy 平台管理的模型测试/拉取模型走账号
+// 凭据 + Capy transport（和网关同一条链路），需要它持久化轮换后的 client_jwt。
+func (h *PlatformHandler) SetAccountRepository(repo service.AccountRepository) {
+	h.accountRepo = repo
 }
 
 // NewPlatformHandler 创建平台管理 handler。
@@ -448,6 +457,13 @@ func (h *PlatformHandler) TestModels(c *gin.Context) {
 		return
 	}
 
+	if id == service.PlatformCapy {
+		// Capy 不是 OpenAI 兼容上游：拿 base_url + api_key 测会全部 404，
+		// 必须用账号凭据走 Capy transport（Clerk 换票 + device tunnel + jam）。
+		h.testCapyModels(c, models)
+		return
+	}
+
 	apiKey := strings.TrimSpace(req.APIKey)
 	if apiKey == "" {
 		// 复用平台下已有账号的 key，省去用户每次手动粘贴。
@@ -509,6 +525,13 @@ func (h *PlatformHandler) StartTestAllModels(c *gin.Context) {
 			platform = found
 		}
 	}
+	if platform != nil && id == service.PlatformCapy {
+		// Capy 没有 OpenAI 兼容的 /v1/models 与 /v1/chat/completions：模型清单
+		// 用账号凭据调 /app/models，测试走 Capy transport 的 jam 流程。
+		h.startCapyTestAllModels(c, platform, req)
+		return
+	}
+
 	baseURL := strings.TrimSpace(req.BaseURL)
 	if baseURL == "" && platform != nil {
 		baseURL = platform.BaseURL
@@ -598,6 +621,146 @@ func (h *PlatformHandler) firstAPIKeyForPlatform(ctx context.Context, platformID
 	return "", fmt.Errorf("no api key account")
 }
 
+// ---------------------------------------------------------------------------
+// Capy 平台专用：模型清单与模型测试都走 Capy 账号凭据 + Capy transport。
+// Capy 上游没有 OpenAI 兼容的 /v1/models 与 /v1/chat/completions。
+// ---------------------------------------------------------------------------
+
+// capyTestAccounts 取平台下可用于测试的 Capy 账号（active 且带完整会话凭据），
+// 最多 limit 个。测试会按模型并行：一账号同一时刻只能跑一个 jam，账号越多越快。
+func (h *PlatformHandler) capyTestAccounts(ctx context.Context, platformID string, limit int) ([]*service.Account, error) {
+	if h.adminService == nil {
+		return nil, fmt.Errorf("admin service not configured")
+	}
+	if limit < 1 {
+		limit = 1
+	}
+	accounts, _, err := h.adminService.ListAccounts(ctx, 1, 50, platformID, "", "", "", 0, "", "id", "asc")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*service.Account, 0, limit)
+	for i := range accounts {
+		acc := accounts[i]
+		if acc.Platform != platformID || !acc.IsActive() {
+			continue
+		}
+		if strings.TrimSpace(acc.GetCredential("client_jwt")) == "" || strings.TrimSpace(acc.GetCredential("session_id")) == "" {
+			continue
+		}
+		accCopy := acc
+		out = append(out, &accCopy)
+		if len(out) >= limit {
+			break
+		}
+	}
+	return out, nil
+}
+
+// capyNoAccountMessage 是平台下没有可用 Capy 账号时的统一报错文案。
+const capyNoAccountMessage = "平台下没有可用的 Capy 账号（需要 active 且带 client_jwt / session_id），先导入账号再测试"
+
+// capyFetchModelsFromAccounts 依次尝试账号拉取 Capy 模型清单（零价模型），
+// 第一个成功的为准（个别账号可能已封，换下一个）。
+func (h *PlatformHandler) capyFetchModelsFromAccounts(ctx context.Context, accounts []*service.Account) ([]string, error) {
+	var lastErr error
+	for _, acc := range accounts {
+		models, err := service.CapyFetchModelIDs(ctx, acc, h.accountRepo)
+		if err == nil && len(models) > 0 {
+			return models, nil
+		}
+		if err != nil {
+			lastErr = err
+		} else if len(models) == 0 {
+			lastErr = fmt.Errorf("capy: no free model returned")
+		}
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("capy: no usable account")
+	}
+	return nil, lastErr
+}
+
+// testCapyModels 处理平台管理「测试」（同步）：走 Capy transport 测已保存的模型。
+func (h *PlatformHandler) testCapyModels(c *gin.Context, models []string) {
+	ctx := c.Request.Context()
+	accounts, err := h.capyTestAccounts(ctx, service.PlatformCapy, len(models))
+	if err != nil || len(accounts) == 0 {
+		response.ErrorFrom(c, infraerrors.BadRequest("CUSTOM_PLATFORM_NO_TEST_KEY", capyNoAccountMessage))
+		return
+	}
+	// 单个 jam 通常 10-40s；多账号并发，整批 160s 封顶（前端 axios 超时 180s）。
+	results := service.CapyTestModels(ctx, accounts, h.accountRepo, models, 160*time.Second)
+	passed, timedOut := 0, 0
+	for _, r := range results {
+		if r.OK {
+			passed++
+		}
+		if r.TimedOut {
+			timedOut++
+		}
+	}
+	response.Success(c, gin.H{
+		"total":     len(results),
+		"passed":    passed,
+		"failed":    len(results) - passed,
+		"timed_out": timedOut,
+		"results":   results,
+	})
+}
+
+// startCapyTestAllModels 处理平台管理「测试全部模型」（异步任务）：
+// refresh 时用账号凭据调 /app/models 拉零价模型清单，再走 Capy transport 逐个测试。
+func (h *PlatformHandler) startCapyTestAllModels(c *gin.Context, platform *service.CustomPlatform, req TestAllModelsRequest) {
+	ctx := c.Request.Context()
+	accounts, err := h.capyTestAccounts(ctx, service.PlatformCapy, 8)
+	if err != nil || len(accounts) == 0 {
+		response.ErrorFrom(c, infraerrors.BadRequest("CUSTOM_PLATFORM_NO_TEST_KEY", capyNoAccountMessage))
+		return
+	}
+
+	var models []string
+	if req.Refresh || platform == nil {
+		fetched, fetchErr := h.capyFetchModelsFromAccounts(ctx, accounts)
+		if fetchErr != nil {
+			response.ErrorFrom(c, infraerrors.New(http.StatusBadGateway, "CUSTOM_PLATFORM_FETCH_MODELS_FAILED", "Capy 模型清单拉取失败: "+fetchErr.Error()))
+			return
+		}
+		models = fetched
+	} else {
+		models = platform.DefaultModelIDs()
+	}
+	if len(models) == 0 {
+		response.BadRequest(c, "upstream reported no models to test")
+		return
+	}
+
+	job := h.testJobs.Start(len(models))
+	go service.RunCapyModelTestJob(h.testJobs, job.ID, accounts, h.accountRepo, models)
+
+	response.Success(c, gin.H{
+		"job_id": job.ID,
+		"total":  len(models),
+		"models": models,
+	})
+}
+
+// fetchCapyPlatformModels 处理「拉取模型」：用账号凭据调 Capy /app/models，只返回零价模型。
+func (h *PlatformHandler) fetchCapyPlatformModels(c *gin.Context) {
+	ctx := c.Request.Context()
+	accounts, err := h.capyTestAccounts(ctx, service.PlatformCapy, 8)
+	if err != nil || len(accounts) == 0 {
+		response.ErrorFrom(c, infraerrors.BadRequest("CUSTOM_PLATFORM_NO_TEST_KEY", capyNoAccountMessage))
+		return
+	}
+	models, err := h.capyFetchModelsFromAccounts(ctx, accounts)
+	if err != nil {
+		response.ErrorFrom(c, infraerrors.New(http.StatusBadGateway, "CUSTOM_PLATFORM_FETCH_MODELS_FAILED", "Capy 模型清单拉取失败: "+err.Error()))
+		return
+	}
+	response.Success(c, gin.H{"models": models, "count": len(models)})
+}
+
 // FetchUpstreamModels 从平台上游拉取模型清单。
 // POST /api/v1/admin/platforms/:id/fetch-models
 //
@@ -631,6 +794,11 @@ func (h *PlatformHandler) FetchUpstreamModels(c *gin.Context) {
 	// 优先用请求里显式带来的 key（新建流程的临时 key），其次才回退到该平台
 	// 已有账号的 key。回退失败不直接报错：很多上游的 /v1/models 是公开的，
 	// 没有 key 也能拉，先试再说。
+	if platform != nil && id == service.PlatformCapy {
+		h.fetchCapyPlatformModels(c)
+		return
+	}
+
 	apiKey := strings.TrimSpace(req.APIKey)
 	if apiKey == "" && platform != nil {
 		if resolved, err := h.firstAPIKeyForPlatform(c.Request.Context(), id); err == nil {
