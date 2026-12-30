@@ -150,6 +150,17 @@ func capyAccountForIndex(accounts []*Account, index int) *Account {
 	return accounts[index%len(accounts)]
 }
 
+// capyTestModelWithRetry 先测一次；失败且非超时时换下一个账号再测一次。
+// 住宅代理每次新建连接的出口 IP 不同，ads 模型偶尔会因出口地区抖动被上游
+// 地区门拒绝（"available only in United States, ..."）；换账号重试一次即可。
+func capyTestModelWithRetry(ctx context.Context, accounts []*Account, repo AccountRepository, model string, accountIndex int) ModelTestResult {
+	result := capyTestModelOne(ctx, capyAccountForIndex(accounts, accountIndex), repo, model)
+	if result.OK || result.TimedOut || len(accounts) < 2 || ctx.Err() != nil {
+		return result
+	}
+	return capyTestModelOne(ctx, capyAccountForIndex(accounts, accountIndex+1), repo, model)
+}
+
 // CapyTestModels 同步测试一组 Capy 模型（平台管理「测试」按钮）。
 // overallTimeout>0 时整批到点仍未完成的结果记为超时（前端请求超时前必须返回）。
 func CapyTestModels(ctx context.Context, accounts []*Account, repo AccountRepository, models []string, overallTimeout time.Duration) []ModelTestResult {
@@ -173,7 +184,7 @@ func CapyTestModels(ctx context.Context, accounts []*Account, repo AccountReposi
 		wg.Add(1)
 		go func(idx int, name string) {
 			defer wg.Done()
-			results[idx] = capyTestModelOne(ctx, capyAccountForIndex(accounts, idx), repo, name)
+			results[idx] = capyTestModelWithRetry(ctx, accounts, repo, name, idx)
 		}(i, model)
 	}
 	wg.Wait()
@@ -189,7 +200,7 @@ func RunCapyModelTestJob(jobs *PlatformModelTestJobs, jobID string, accounts []*
 		wg.Add(1)
 		go func(idx int, name string) {
 			defer wg.Done()
-			jobs.Record(jobID, capyTestModelOne(ctx, capyAccountForIndex(accounts, idx), repo, name))
+			jobs.Record(jobID, capyTestModelWithRetry(ctx, accounts, repo, name, idx))
 		}(i, model)
 	}
 	wg.Wait()
