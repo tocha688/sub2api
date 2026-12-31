@@ -127,7 +127,7 @@ func applyPlatformProxy(ctx context.Context, account *Account) {
 	if resolver == nil {
 		return
 	}
-	switch platform.DefaultProxyMode {
+	switch platform.EffectiveProxyMode() {
 	case PlatformDefaultProxyModeSpecified:
 		if platform.DefaultProxyID == nil || *platform.DefaultProxyID <= 0 {
 			return

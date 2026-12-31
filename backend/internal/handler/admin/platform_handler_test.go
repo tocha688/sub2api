@@ -152,7 +152,19 @@ func TestPlatformHandlerCreateAndList(t *testing.T) {
 	require.False(t, foundBuiltin, "内置平台不再出现在平台管理列表")
 }
 
-func TestPlatformHandlerRejectsBuiltinMutation(t *testing.T) {
+// 新建时不能占用内置平台 ID。
+func TestPlatformHandlerRejectsCreatingBuiltinID(t *testing.T) {
+	router, _ := newPlatformRouter(t)
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/platforms",
+		bytes.NewBufferString(`{"id":"openai","display_name":"hacked","base_url":"https://evil.test"}`)))
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	require.Contains(t, w.Body.String(), "reserved by a built-in platform")
+}
+
+// 没有平台记录的内置平台（如 openai）在平台管理里没有条目，PUT/DELETE 找不到记录。
+func TestPlatformHandlerRejectsMutationWithoutRecord(t *testing.T) {
 	router, _ := newPlatformRouter(t)
 
 	w := httptest.NewRecorder()
@@ -163,6 +175,35 @@ func TestPlatformHandlerRejectsBuiltinMutation(t *testing.T) {
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/platforms/openai", nil))
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+}
+
+// 与内置平台同 ID 的平台记录（平台管理里编辑内置平台，如 tokenrouter）可更新，
+// 未指定 default_proxy_mode 时默认 IP 池轮换。
+func TestPlatformHandlerEditsBuiltinPlatformRecord(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newPlatformTestRepo()
+	require.NoError(t, repo.Set(context.Background(), service.SettingKeyCustomPlatforms,
+		`[{"id":"tokenrouter","display_name":"TokenRouter","base_url":"https://api.tokenrouter.com/v1","gateway":"openai","enabled":true}]`))
+	registry := service.NewCustomPlatformRegistry(repo)
+	require.NoError(t, registry.Load(context.Background()))
+
+	svc := &platformCountService{
+		stubAdminService: &stubAdminService{},
+		byPlatform:       map[string]int64{},
+	}
+	handler := NewPlatformHandler(registry, svc)
+	router := gin.New()
+	router.PUT("/platforms/:id", handler.Update)
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/platforms/tokenrouter",
+		bytes.NewBufferString(`{"display_name":"TokenRouter","base_url":"https://api.tokenrouter.com/v1","models":["openai/gpt-5"],"enabled":true}`)))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	got, ok := registry.Lookup("tokenrouter")
+	require.True(t, ok)
+	require.Equal(t, "https://api.tokenrouter.com/v1", got.BaseURL)
+	require.Equal(t, service.PlatformDefaultProxyModeRotate, got.DefaultProxyMode, "编辑后默认出口代理为 IP 池轮换")
 }
 
 func TestPlatformHandlerDeleteBlockedByAccounts(t *testing.T) {

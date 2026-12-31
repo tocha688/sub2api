@@ -878,7 +878,7 @@ function emptyForm(): CustomPlatform {
     default_pool_mode_retry_count: undefined,
     default_min_request_interval_seconds: undefined,
     default_quota_reset_seconds: undefined,
-    default_proxy_mode: 'none',
+    default_proxy_mode: 'rotate',
     default_proxy_id: null,
     notes: ''
   }
@@ -1144,7 +1144,7 @@ function openEdit(platform: CustomPlatform) {
   editing.value = true
   form.value = {
     ...platform,
-    default_proxy_mode: platform.default_proxy_mode || 'none',
+    default_proxy_mode: platform.default_proxy_mode || 'rotate',
     default_proxy_id: platform.default_proxy_id ?? null
   }
   void loadProxies()
@@ -1191,7 +1191,7 @@ async function handleSubmit() {
     default_pool_mode_retry_count: numberOrUndefined(form.value.default_pool_mode_retry_count),
     default_min_request_interval_seconds: numberOrUndefined(form.value.default_min_request_interval_seconds),
     default_quota_reset_seconds: numberOrUndefined(form.value.default_quota_reset_seconds),
-    default_proxy_mode: form.value.default_proxy_mode || 'none',
+    default_proxy_mode: form.value.default_proxy_mode || 'rotate',
     default_proxy_id:
       form.value.default_proxy_mode === 'specified'
         ? (numberOrUndefined(form.value.default_proxy_id) ?? null)

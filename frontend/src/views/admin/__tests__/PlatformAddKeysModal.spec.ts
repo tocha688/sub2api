@@ -116,7 +116,10 @@ describe('platform add-keys modal', () => {
   })
 
   it('shows the platform default proxy hint', () => {
-    const none = mountModal()
+    const fallback = mountModal()
+    expect(fallback.get('[data-testid="platform-add-keys-proxy-hint"]').text()).toContain('defaultProxyRotate')
+
+    const none = mountModal({ platform: { id: 'nvidia', default_proxy_mode: 'none' } })
     expect(none.get('[data-testid="platform-add-keys-proxy-hint"]').text()).toContain('defaultProxyNone')
 
     const specified = mountModal({ platform: { id: 'nvidia', default_proxy_mode: 'specified', default_proxy_id: 12 } })

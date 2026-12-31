@@ -18,14 +18,14 @@ const SettingKeyCustomPlatforms = "custom_platforms"
 
 // 平台默认出口代理模式（CustomPlatform.DefaultProxyMode）。
 const (
-	// PlatformDefaultProxyModeNone 不使用代理（默认）。
+	// PlatformDefaultProxyModeNone 不使用代理，账号直连。
 	PlatformDefaultProxyModeNone = "none"
-	// PlatformDefaultProxyModeSpecified 绑定 DefaultProxyID 指定的代理。
+	// PlatformDefaultProxyModeSpecified 使用 DefaultProxyID 指定的代理。
 	PlatformDefaultProxyModeSpecified = "specified"
 	// PlatformDefaultProxyModePool 从 IP 池（启用且未过期的代理）自动选择，最少使用优先。
 	PlatformDefaultProxyModePool = "pool"
-	// PlatformDefaultProxyModeRotate IP 池轮换：每次上游请求从 IP 池（启用且未过期的代理）
-	// 轮换选择一个出口代理，不再固定使用账号绑定的代理。
+	// PlatformDefaultProxyModeRotate IP 池轮换（默认）：每次上游请求从 IP 池
+	// （启用且未过期的代理）轮换选择一个出口代理。
 	PlatformDefaultProxyModeRotate = "rotate"
 )
 
@@ -81,12 +81,11 @@ type CustomPlatform struct {
 	//   - -1 = 直接停止（永久标记错误，需人工恢复）
 	//   - >0 = 临时停调到 now + 该秒数，到期自动恢复（如 5h=18000、24h=86400、7d=604800）
 	DefaultQuotaResetSeconds int `json:"default_quota_reset_seconds,omitempty"`
-	// DefaultProxyMode 控制该平台新账号的默认出口代理：
-	//   - "none"（默认）：不使用代理，账号直连
-	//   - "specified"：绑定 DefaultProxyID 指定的代理
+	// DefaultProxyMode 控制该平台全部账号的出口代理（账号不再单独绑定代理）：
+	//   - "rotate"（默认）：IP 池轮换，每次上游请求在 IP 池（启用且未过期的代理）间轮换出口
 	//   - "pool"：从 IP 池（启用且未过期的代理）自动选择，最少使用优先
-	//   - "rotate"：IP 池轮换，每次上游请求在 IP 池（启用且未过期的代理）间轮换出口
-	// 账号创建时显式指定 proxy_id / proxy 串的，以账号上的为准。
+	//   - "specified"：使用 DefaultProxyID 指定的代理
+	//   - "none"：不使用代理，账号直连
 	DefaultProxyMode string `json:"default_proxy_mode,omitempty"`
 	// DefaultProxyID 是 DefaultProxyMode=specified 时绑定的代理 ID。
 	DefaultProxyID *int64 `json:"default_proxy_id,omitempty"`
@@ -124,6 +123,31 @@ func reservedPlatformIDs() map[string]struct{} {
 
 // Validate 校验并规范化自定义平台配置。返回的错误面向管理端，可直接展示。
 func (p *CustomPlatform) Validate() error {
+	return p.validate(false)
+}
+
+// validateForUpdate 校验更新已有平台记录：允许与内置平台同 ID 的覆盖记录。
+//
+// 平台管理里保存的平台记录是用户可编辑的权威配置；同 ID 的内置平台只是编译期
+// 默认定义（如 openrouter / tokenrouter），编辑这些平台就是更新它们的覆盖记录，
+// 不能因为 ID 与内置平台重名而被拒绝。新建平台仍禁止占用内置平台 ID。
+func (p *CustomPlatform) validateForUpdate() error {
+	return p.validate(true)
+}
+
+// EffectiveProxyMode 返回生效的出口代理模式：历史记录（默认值改为 IP 池轮换之前保存）
+// 没有写 default_proxy_mode 字段，按默认的 IP 池轮换处理。
+func (p *CustomPlatform) EffectiveProxyMode() string {
+	if p == nil {
+		return PlatformDefaultProxyModeNone
+	}
+	if mode := strings.ToLower(strings.TrimSpace(p.DefaultProxyMode)); mode != "" {
+		return mode
+	}
+	return PlatformDefaultProxyModeRotate
+}
+
+func (p *CustomPlatform) validate(allowBuiltinID bool) error {
 	if p == nil {
 		return errors.New("platform is required")
 	}
@@ -135,7 +159,7 @@ func (p *CustomPlatform) Validate() error {
 	p.Notes = strings.TrimSpace(p.Notes)
 	p.DefaultProxyMode = strings.ToLower(strings.TrimSpace(p.DefaultProxyMode))
 	if p.DefaultProxyMode == "" {
-		p.DefaultProxyMode = PlatformDefaultProxyModeNone
+		p.DefaultProxyMode = PlatformDefaultProxyModeRotate
 	}
 	switch p.DefaultProxyMode {
 	case PlatformDefaultProxyModeNone:
@@ -153,8 +177,11 @@ func (p *CustomPlatform) Validate() error {
 	if !platformIDPattern.MatchString(p.ID) {
 		return fmt.Errorf("platform id must match %s (lowercase letters, digits, underscore; 2-32 chars)", platformIDPattern.String())
 	}
-	if _, reserved := reservedPlatformIDs()[p.ID]; reserved {
-		return fmt.Errorf("platform id %q is reserved by a built-in platform", p.ID)
+	// 更新已存在的同 ID 覆盖记录（平台管理里的内置平台配置）时跳过保留 ID 检查。
+	if !allowBuiltinID {
+		if _, reserved := reservedPlatformIDs()[p.ID]; reserved {
+			return fmt.Errorf("platform id %q is reserved by a built-in platform", p.ID)
+		}
 	}
 	if p.DisplayName == "" {
 		return errors.New("display name is required")

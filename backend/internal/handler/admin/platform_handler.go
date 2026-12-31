@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/domain"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -17,10 +16,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// PlatformHandler 提供运行时自定义平台的增删改查，以及平台清单下发。
+// PlatformHandler 提供运行时平台配置的增删改查，以及平台清单下发。
 //
 // 平台配置存 settings 表（key = custom_platforms），由 CustomPlatformRegistry
-// 缓存。内置平台只读：编辑/删除内置平台一律拒绝，避免破坏编译期登记的语义。
+// 缓存。与内置平台同 ID 的平台记录（如 tokenrouter）即该平台的覆盖配置，
+// 可编辑、可删除（无账号引用时）；内置定义保留为默认值。
 type PlatformHandler struct {
 	registry       *service.CustomPlatformRegistry
 	adminService   service.AdminService
@@ -189,19 +189,13 @@ func errorString(err error) string {
 	return err.Error()
 }
 
-// Update 编辑自定义平台。内置平台不可编辑。
+// Update 编辑平台配置（含与内置平台同 ID 的平台记录；内置定义只是默认值，
+// 平台管理里的记录是用户可修改的权威配置）。
 // PUT /api/v1/admin/platforms/:id
 func (h *PlatformHandler) Update(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
 	if id == "" {
 		response.BadRequest(c, "platform id is required")
-		return
-	}
-	if domain.IsBuiltinPlatform(id) {
-		response.ErrorFrom(c, infraerrors.BadRequest(
-			"CUSTOM_PLATFORM_BUILTIN_READONLY",
-			"built-in platforms cannot be edited",
-		))
 		return
 	}
 	var req service.CustomPlatform
@@ -240,13 +234,6 @@ func (h *PlatformHandler) Delete(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
 	if id == "" {
 		response.BadRequest(c, "platform id is required")
-		return
-	}
-	if domain.IsBuiltinPlatform(id) {
-		response.ErrorFrom(c, infraerrors.BadRequest(
-			"CUSTOM_PLATFORM_BUILTIN_READONLY",
-			"built-in platforms cannot be deleted",
-		))
 		return
 	}
 	if count := h.countAccounts(c.Request.Context(), id); count > 0 {

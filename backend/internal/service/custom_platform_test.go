@@ -291,6 +291,46 @@ func TestInitCustomPlatformsDrivesDomain(t *testing.T) {
 	require.False(t, domain.IsConcretePlatform("acme"))
 }
 
+// TestCustomPlatformBuiltinIDOverrideRecord 覆盖「与内置平台同 ID 的平台记录」：
+// 历史数据载入的记录可编辑（平台管理里编辑内置平台，如 tokenrouter），
+// 编辑后默认出口代理为 IP 池轮换；记录优先于内置默认定义；新建仍禁止占用内置 ID。
+func TestCustomPlatformBuiltinIDOverrideRecord(t *testing.T) {
+	t.Cleanup(func() { InitCustomPlatforms(nil) })
+
+	repo := newMemSettingRepo()
+	ctx := context.Background()
+	require.NoError(t, repo.Set(ctx, SettingKeyCustomPlatforms,
+		`[{"id":"tokenrouter","display_name":"TokenRouter","base_url":"https://api.tokenrouter.com/v1","gateway":"openai","models":["openai/gpt-5"],"enabled":true}]`))
+	registry := NewCustomPlatformRegistry(repo)
+	require.NoError(t, registry.Load(ctx))
+
+	// 新建占用内置 ID 仍被拒绝。
+	err := registry.Upsert(ctx, &CustomPlatform{
+		ID: "tokenrouter", DisplayName: "x", BaseURL: "https://a.b",
+	}, true)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "reserved by a built-in platform")
+
+	// 更新已有记录放行；未指定 default_proxy_mode 时默认 IP 池轮换。
+	updated := &CustomPlatform{
+		ID: "tokenrouter", DisplayName: "TokenRouter", BaseURL: "https://api.tokenrouter.com/v1",
+		Models: []string{"openai/gpt-5"}, Enabled: true,
+	}
+	require.NoError(t, registry.Upsert(ctx, updated, false))
+	got, ok := registry.Lookup("tokenrouter")
+	require.True(t, ok)
+	require.Equal(t, PlatformDefaultProxyModeRotate, got.DefaultProxyMode)
+
+	InitCustomPlatforms(registry)
+	// 平台记录优先于内置定义：domain 清单与 provider profile 取平台配置。
+	spec, ok := domain.LookupPlatform("tokenrouter")
+	require.True(t, ok)
+	require.Equal(t, "TokenRouter", spec.DisplayName)
+	profile := LookupProviderProfile("tokenrouter")
+	require.NotNil(t, profile)
+	require.Equal(t, "https://api.tokenrouter.com/v1", profile.DefaultBaseURL(AccountModePayG, APIProtocolChatCompletions))
+}
+
 // TestCustomPlatformAccountDefaults 覆盖平台默认值注入到账号创建输入。
 func TestCustomPlatformAccountDefaults(t *testing.T) {
 	t.Cleanup(func() { InitCustomPlatforms(nil) })
@@ -305,12 +345,12 @@ func TestCustomPlatformAccountDefaults(t *testing.T) {
 	probe := true
 	require.NoError(t, registry.Upsert(ctx, &CustomPlatform{
 		ID: "acme", DisplayName: "Acme", BaseURL: "https://a.b", Enabled: true,
-		DefaultConcurrency:    12,
-		DefaultPriority:       &priority,
-		DefaultRateMultiplier: &multiplier,
-		DefaultLoadFactor:     &loadFactor,
-		DefaultBaseRPM:        60,
-		DefaultProbeEnabled:   &probe,
+		DefaultConcurrency:        12,
+		DefaultPriority:           &priority,
+		DefaultRateMultiplier:     &multiplier,
+		DefaultLoadFactor:         &loadFactor,
+		DefaultBaseRPM:            60,
+		DefaultProbeEnabled:       &probe,
 		DefaultPoolModeRetryCount: 5,
 		Notes:                     "平台备注",
 	}, true))

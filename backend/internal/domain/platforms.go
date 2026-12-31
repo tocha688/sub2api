@@ -96,6 +96,9 @@ func IsBuiltinPlatform(id string) bool {
 }
 
 // Platforms 返回全部具体平台（副本），按展示顺序：内置平台在前，自定义平台追加在后。
+//
+// 与内置平台同 ID 的平台记录（平台管理里编辑过的内置平台，如 tokenrouter）
+// 覆盖对应内置条目：平台记录是用户可修改的权威配置，内置登记只是编译期默认值。
 func Platforms() []PlatformSpec {
 	out := make([]PlatformSpec, len(platformList))
 	copy(out, platformList)
@@ -106,7 +109,16 @@ func Platforms() []PlatformSpec {
 	if len(extra) == 0 {
 		return out
 	}
-	// 跳过与内置平台重名的条目：内置登记优先，避免自定义配置遮蔽内置语义。
+	overrides := make(map[string]PlatformSpec, len(extra))
+	for _, spec := range extra {
+		overrides[spec.ID] = spec
+	}
+	for i, spec := range out {
+		if override, ok := overrides[spec.ID]; ok {
+			out[i] = override
+			delete(overrides, spec.ID)
+		}
+	}
 	seen := make(map[string]struct{}, len(out)+len(extra))
 	for _, spec := range out {
 		seen[spec.ID] = struct{}{}
@@ -121,13 +133,15 @@ func Platforms() []PlatformSpec {
 }
 
 // LookupPlatform 返回具体平台的登记信息；composite 与未知值返回 false。
-// 内置平台优先，未命中时查询运行时自定义平台。
+// 平台管理里保存的同 ID 平台记录优先，未命中时回退内置登记。
 func LookupPlatform(id string) (PlatformSpec, bool) {
+	if customPlatformLookup != nil {
+		if spec, ok := customPlatformLookup(id); ok {
+			return spec, true
+		}
+	}
 	if i, ok := platformIndex[id]; ok {
 		return platformList[i], true
-	}
-	if customPlatformLookup != nil {
-		return customPlatformLookup(id)
 	}
 	return PlatformSpec{}, false
 }

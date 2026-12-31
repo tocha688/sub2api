@@ -325,15 +325,17 @@ func currentCustomPlatformRegistry() *CustomPlatformRegistry {
 }
 
 // LookupProviderProfile 返回 platform 对应的多协议供应商 profile；非此类平台返回 nil。
-// 内置供应商优先，未命中时查询运行时自定义平台。
+//
+// 平台管理里保存的平台记录优先（含与内置平台同 ID 的覆盖记录，如可编辑的
+// tokenrouter / openrouter）：平台配置是用户可修改的权威来源，内置 profile
+// 只作为没有平台记录时的兜底默认值。
 func LookupProviderProfile(platform string) *ProviderProfile {
-	if p := providerProfiles[platform]; p != nil {
-		return p
-	}
 	if registry := currentCustomPlatformRegistry(); registry != nil {
-		return registry.ProviderProfile(platform)
+		if p := registry.ProviderProfile(platform); p != nil {
+			return p
+		}
 	}
-	return nil
+	return providerProfiles[platform]
 }
 
 func (a *Account) providerProfile() *ProviderProfile {

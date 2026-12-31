@@ -234,7 +234,12 @@ func (r *CustomPlatformRegistry) Upsert(ctx context.Context, platform *CustomPla
 	if r == nil || r.repo == nil {
 		return errors.New("custom platform registry is not configured")
 	}
-	if err := platform.Validate(); err != nil {
+	if isCreate {
+		if err := platform.Validate(); err != nil {
+			return err
+		}
+	} else if err := platform.validateForUpdate(); err != nil {
+		// 编辑内置平台对应的覆盖记录（如 tokenrouter / openrouter）时允许同 ID。
 		return err
 	}
 	r.mu.Lock()

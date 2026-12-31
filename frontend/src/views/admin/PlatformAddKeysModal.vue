@@ -127,7 +127,7 @@ const parsedLines = computed<ParsedKey[]>(() => {
 
 /** 平台级默认代理说明：未在行内指定代理的 Key 按它走。 */
 const defaultProxyHint = computed(() => {
-  const mode = props.platform?.default_proxy_mode || 'none'
+  const mode = props.platform?.default_proxy_mode || 'rotate'
   if (mode === 'specified') {
     return t('admin.platforms.addKeys.defaultProxySpecified', { id: props.platform?.default_proxy_id ?? '-' })
   }

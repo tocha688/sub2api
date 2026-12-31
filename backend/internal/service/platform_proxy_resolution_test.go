@@ -74,12 +74,12 @@ func TestCustomPlatformDefaultProxyValidation(t *testing.T) {
 		return &CustomPlatform{ID: "acme", DisplayName: "Acme", BaseURL: "https://a.b"}
 	}
 
-	t.Run("defaults to none and clears proxy id", func(t *testing.T) {
+	t.Run("defaults to rotate and clears proxy id", func(t *testing.T) {
 		id := int64(9)
 		p := base()
 		p.DefaultProxyID = &id
 		require.NoError(t, p.Validate())
-		require.Equal(t, PlatformDefaultProxyModeNone, p.DefaultProxyMode)
+		require.Equal(t, PlatformDefaultProxyModeRotate, p.DefaultProxyMode)
 		require.Nil(t, p.DefaultProxyID)
 	})
 
