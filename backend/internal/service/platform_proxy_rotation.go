@@ -9,48 +9,55 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 )
 
-// platformProxyRotationTTL 是 IP 池列表的内存缓存时长：热路径（每个请求）不触库，
+// platformProxyCacheTTL 是代理配置的内存缓存时长：热路径（每个请求）不触库，
 // 代理增删改在 TTL 后生效。
-const platformProxyRotationTTL = 30 * time.Second
+const platformProxyCacheTTL = 30 * time.Second
 
-// platformProxyRotator 为 DefaultProxyMode=rotate 的平台在请求前从 IP 池
-// （启用且未过期的代理）轮换选择一个出口代理。
+type platformProxyEntry struct {
+	proxy Proxy
+	at    time.Time
+}
+
+// platformProxyResolver 在请求期为自定义平台的账号解析出口代理。
 //
-// 轮换游标全局递增（跨账号共享），因此同一平台的所有请求按顺序在池内代理间轮转，
-// 而不是每个账号固定绑定一个出口。
-type platformProxyRotator struct {
+// 出口完全由平台配置（CustomPlatform.DefaultProxyMode）决定，账号不再保存代理绑定：
+//   - none：直连（并清掉账号上任何账号级代理残留）
+//   - specified：使用 DefaultProxyID 指定的代理
+//   - pool / rotate：从 IP 池（启用且未过期的代理）按全局游标轮换
+type platformProxyResolver struct {
 	repo ProxyRepository
 
 	mu       sync.Mutex
-	proxies  []Proxy
-	loadedAt time.Time
+	active   []Proxy
+	activeAt time.Time
+	byID     map[int64]platformProxyEntry
 
 	cursor atomic.Uint64
 }
 
-var platformProxyRotatorState atomic.Pointer[platformProxyRotator]
+var platformProxyResolverState atomic.Pointer[platformProxyResolver]
 
-// InitPlatformProxyRotation 注入代理仓库，供 OpenAI 网关在请求期执行 IP 池轮换。
-// nil 时 rotate 模式退化为账号自身绑定的代理（等同 pool 模式建号时的选择）。
+// InitPlatformProxyRotation 注入代理仓库，供 OpenAI 网关在请求期执行平台级代理解析。
+// nil 时（单测等未装配场景）不做任何代理覆盖。
 func InitPlatformProxyRotation(repo ProxyRepository) {
 	if repo == nil {
-		platformProxyRotatorState.Store(nil)
+		platformProxyResolverState.Store(nil)
 		return
 	}
-	platformProxyRotatorState.Store(&platformProxyRotator{repo: repo})
+	platformProxyResolverState.Store(&platformProxyResolver{repo: repo})
 }
 
-// listActive 返回启用且未过期的代理列表；30s 内复用缓存，读库失败时回退旧列表。
-func (r *platformProxyRotator) listActive(ctx context.Context) []Proxy {
+// listActive 返回启用且未过期的代理列表；TTL 内复用缓存，读库失败时回退旧列表。
+func (r *platformProxyResolver) listActive(ctx context.Context) []Proxy {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if len(r.proxies) > 0 && time.Since(r.loadedAt) < platformProxyRotationTTL {
-		return r.proxies
+	if len(r.active) > 0 && time.Since(r.activeAt) < platformProxyCacheTTL {
+		return r.active
 	}
 	proxies, err := r.repo.ListActive(ctx)
 	if err != nil {
-		logger.LegacyPrintf("service.proxy_rotation", "list active proxies failed: %v", err)
-		return r.proxies
+		logger.LegacyPrintf("service.proxy_resolution", "list active proxies failed: %v", err)
+		return r.active
 	}
 	now := time.Now()
 	active := make([]Proxy, 0, len(proxies))
@@ -59,13 +66,13 @@ func (r *platformProxyRotator) listActive(ctx context.Context) []Proxy {
 			active = append(active, proxies[i])
 		}
 	}
-	r.proxies = active
-	r.loadedAt = now
-	return r.proxies
+	r.active = active
+	r.activeAt = now
+	return r.active
 }
 
 // next 返回池中轮换到的下一个代理；池为空时返回 nil。
-func (r *platformProxyRotator) next(ctx context.Context) *Proxy {
+func (r *platformProxyResolver) next(ctx context.Context) *Proxy {
 	proxies := r.listActive(ctx)
 	if len(proxies) == 0 {
 		return nil
@@ -75,10 +82,32 @@ func (r *platformProxyRotator) next(ctx context.Context) *Proxy {
 	return &selected
 }
 
-// applyPlatformProxyRotation 对 DefaultProxyMode=rotate 的平台，把本次请求选中的
-// 账号出口代理替换为 IP 池中轮换到的下一个代理（ProxyID 同步覆盖，保证下游
-// `account.ProxyID != nil && account.Proxy != nil` 的判定成立）。
-func applyPlatformProxyRotation(ctx context.Context, account *Account) {
+// proxyByID 按平台配置的默认代理 ID 取代理（TTL 缓存，读库失败返回 nil）。
+func (r *platformProxyResolver) proxyByID(ctx context.Context, id int64) *Proxy {
+	r.mu.Lock()
+	if e, ok := r.byID[id]; ok && time.Since(e.at) < platformProxyCacheTTL {
+		p := e.proxy
+		r.mu.Unlock()
+		return &p
+	}
+	r.mu.Unlock()
+
+	proxy, err := r.repo.GetByID(ctx, id)
+	if err != nil || proxy == nil {
+		return nil
+	}
+	r.mu.Lock()
+	if r.byID == nil {
+		r.byID = make(map[int64]platformProxyEntry)
+	}
+	r.byID[id] = platformProxyEntry{proxy: *proxy, at: time.Now()}
+	r.mu.Unlock()
+	p := *proxy
+	return &p
+}
+
+// applyPlatformProxy 用平台级代理配置决定本次请求账号的出口代理（账号级绑定不再生效）。
+func applyPlatformProxy(ctx context.Context, account *Account) {
 	if account == nil {
 		return
 	}
@@ -87,18 +116,36 @@ func applyPlatformProxyRotation(ctx context.Context, account *Account) {
 		return
 	}
 	platform, ok := registry.Lookup(account.Platform)
-	if !ok || platform == nil || platform.DefaultProxyMode != PlatformDefaultProxyModeRotate {
+	if !ok || platform == nil {
 		return
 	}
-	rotator := platformProxyRotatorState.Load()
-	if rotator == nil {
+	// 平台级配置是唯一出口来源：清掉账号级代理绑定残留。
+	account.Proxy = nil
+	account.ProxyID = nil
+
+	resolver := platformProxyResolverState.Load()
+	if resolver == nil {
 		return
 	}
-	proxy := rotator.next(ctx)
-	if proxy == nil {
-		return
+	switch platform.DefaultProxyMode {
+	case PlatformDefaultProxyModeSpecified:
+		if platform.DefaultProxyID == nil || *platform.DefaultProxyID <= 0 {
+			return
+		}
+		p := resolver.proxyByID(ctx, *platform.DefaultProxyID)
+		if p == nil {
+			return
+		}
+		id := p.ID
+		account.Proxy = p
+		account.ProxyID = &id
+	case PlatformDefaultProxyModePool, PlatformDefaultProxyModeRotate:
+		p := resolver.next(ctx)
+		if p == nil {
+			return
+		}
+		id := p.ID
+		account.Proxy = p
+		account.ProxyID = &id
 	}
-	id := proxy.ID
-	account.Proxy = proxy
-	account.ProxyID = &id
 }

@@ -520,11 +520,7 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 		return nil, duplicateAPIKeyError(dup)
 	}
 
-	// 出口代理：显式 proxy 串 > 显式 proxy_id/直连 > 平台默认代理（CustomPlatform 账号默认值）。
-	if err := s.applyPlatformDefaultProxy(ctx, input); err != nil {
-		return nil, err
-	}
-
+	// 出口代理由平台级配置在请求期解析（applyPlatformProxy），账号不再保存代理绑定。
 	account, err := buildAccountForCreate(input, accountExtra)
 	if err != nil {
 		return nil, err
