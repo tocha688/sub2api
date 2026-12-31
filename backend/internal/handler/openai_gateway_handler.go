@@ -188,7 +188,11 @@ func (h *OpenAIGatewayHandler) recordOpenAIAccountRPM(c *gin.Context, account *s
 	if account == nil || account.GetBaseRPM() <= 0 {
 		return
 	}
-	if err := h.gatewayService.IncrementOpenAIAccountRPM(c.Request.Context(), account); err != nil {
+	// 请求已完成，客户端可能已断开导致 c.Request.Context() 被取消；计数是记账动作，
+	// 用一个脱离取消的短超时上下文执行，避免漏记。
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 3*time.Second)
+	defer cancel()
+	if err := h.gatewayService.IncrementOpenAIAccountRPM(ctx, account); err != nil {
 		reqLog.Warn("openai.rpm_increment_failed", zap.Int64("account_id", account.ID), zap.Error(err))
 	}
 }
