@@ -111,6 +111,16 @@ func TestCustomPlatformDefaultProxyValidation(t *testing.T) {
 		require.Nil(t, p.DefaultProxyID)
 	})
 
+	t.Run("rotate clears proxy id", func(t *testing.T) {
+		id := int64(42)
+		p := base()
+		p.DefaultProxyMode = " ROTATE "
+		p.DefaultProxyID = &id
+		require.NoError(t, p.Validate())
+		require.Equal(t, PlatformDefaultProxyModeRotate, p.DefaultProxyMode)
+		require.Nil(t, p.DefaultProxyID)
+	})
+
 	t.Run("rejects unknown mode", func(t *testing.T) {
 		p := base()
 		p.DefaultProxyMode = "rotating"
@@ -228,6 +238,20 @@ func TestApplyPlatformDefaultProxy(t *testing.T) {
 		repo := installTestCustomPlatform(t, &CustomPlatform{
 			ID: "acme", DisplayName: "Acme", BaseURL: "https://a.b",
 			DefaultProxyMode: PlatformDefaultProxyModePool,
+		})
+		repo.selectedID = 43
+		svc := &adminServiceImpl{proxyRepo: repo}
+		input := &CreateAccountInput{Platform: "acme"}
+		require.NoError(t, svc.applyPlatformDefaultProxy(ctx, input))
+		require.NotNil(t, input.ProxyID)
+		require.Equal(t, int64(43), *input.ProxyID)
+		require.Equal(t, "least_used", repo.selectMode)
+	})
+
+	t.Run("rotate binds a pool proxy at creation", func(t *testing.T) {
+		repo := installTestCustomPlatform(t, &CustomPlatform{
+			ID: "acme", DisplayName: "Acme", BaseURL: "https://a.b",
+			DefaultProxyMode: PlatformDefaultProxyModeRotate,
 		})
 		repo.selectedID = 43
 		svc := &adminServiceImpl{proxyRepo: repo}

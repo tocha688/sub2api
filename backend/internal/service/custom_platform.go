@@ -24,6 +24,9 @@ const (
 	PlatformDefaultProxyModeSpecified = "specified"
 	// PlatformDefaultProxyModePool 从 IP 池（启用且未过期的代理）自动选择，最少使用优先。
 	PlatformDefaultProxyModePool = "pool"
+	// PlatformDefaultProxyModeRotate IP 池轮换：每次上游请求从 IP 池（启用且未过期的代理）
+	// 轮换选择一个出口代理，不再固定使用账号绑定的代理。
+	PlatformDefaultProxyModeRotate = "rotate"
 )
 
 // CustomPlatform 是运行时可增删改的平台配置。
@@ -82,6 +85,7 @@ type CustomPlatform struct {
 	//   - "none"（默认）：不使用代理，账号直连
 	//   - "specified"：绑定 DefaultProxyID 指定的代理
 	//   - "pool"：从 IP 池（启用且未过期的代理）自动选择，最少使用优先
+	//   - "rotate"：IP 池轮换，每次上游请求在 IP 池（启用且未过期的代理）间轮换出口
 	// 账号创建时显式指定 proxy_id / proxy 串的，以账号上的为准。
 	DefaultProxyMode string `json:"default_proxy_mode,omitempty"`
 	// DefaultProxyID 是 DefaultProxyMode=specified 时绑定的代理 ID。
@@ -140,10 +144,10 @@ func (p *CustomPlatform) Validate() error {
 		if p.DefaultProxyID == nil || *p.DefaultProxyID <= 0 {
 			return errors.New("default_proxy_id is required when default_proxy_mode is specified")
 		}
-	case PlatformDefaultProxyModePool:
+	case PlatformDefaultProxyModePool, PlatformDefaultProxyModeRotate:
 		p.DefaultProxyID = nil
 	default:
-		return errors.New("default_proxy_mode must be one of: none, specified, pool")
+		return errors.New("default_proxy_mode must be one of: none, specified, pool, rotate")
 	}
 
 	if !platformIDPattern.MatchString(p.ID) {

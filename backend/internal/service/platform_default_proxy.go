@@ -75,7 +75,9 @@ func (s *adminServiceImpl) applyPlatformDefaultProxy(ctx context.Context, input 
 		}
 		id := proxy.ID
 		input.ProxyID = &id
-	case PlatformDefaultProxyModePool:
+	case PlatformDefaultProxyModePool, PlatformDefaultProxyModeRotate:
+		// rotate 模式在请求期还会按 IP 池轮换（applyPlatformProxyRotation）；
+		// 建号时同样绑定一个池内代理，保证测试连接 / 探针等非网关路径也有出口。
 		id, err := s.selectPoolProxy(ctx)
 		if err != nil {
 			return err

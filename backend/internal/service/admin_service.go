@@ -781,6 +781,8 @@ func NewAdminService(
 	compositeResolver *CompositeRouteResolver,
 	channelCacheInvalidator ChannelCacheInvalidator,
 ) AdminService {
+	// IP 池轮换（平台 default_proxy_mode=rotate）在请求期需要代理仓库。
+	InitPlatformProxyRotation(proxyRepo)
 	return &adminServiceImpl{
 		cfg:                  cfg,
 		userRepo:             userRepo,

@@ -1693,6 +1693,7 @@ func (s *OpenAIGatewayService) getSchedulableAccount(ctx context.Context, accoun
 			return nil, nil
 		}
 	}
+	applyPlatformProxyRotation(ctx, account)
 	registerAccountConnectionPolicy(s.httpUpstream, account)
 	return account, nil
 }
@@ -1730,6 +1731,7 @@ func (s *OpenAIGatewayService) isOpenAIAccountBlockedBySchedulingThreshold(ctx c
 
 func (s *OpenAIGatewayService) hydrateSelectedAccount(ctx context.Context, account *Account) (*Account, error) {
 	if account == nil || s.schedulerSnapshot == nil {
+		applyPlatformProxyRotation(ctx, account)
 		registerAccountConnectionPolicy(s.httpUpstream, account)
 		return account, nil
 	}
@@ -1740,6 +1742,7 @@ func (s *OpenAIGatewayService) hydrateSelectedAccount(ctx context.Context, accou
 	if hydrated == nil {
 		return nil, fmt.Errorf("selected openai account %d not found during hydration", account.ID)
 	}
+	applyPlatformProxyRotation(ctx, hydrated)
 	registerAccountConnectionPolicy(s.httpUpstream, hydrated)
 	return hydrated, nil
 }

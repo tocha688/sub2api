@@ -134,6 +134,9 @@ const defaultProxyHint = computed(() => {
   if (mode === 'pool') {
     return t('admin.platforms.addKeys.defaultProxyPool')
   }
+  if (mode === 'rotate') {
+    return t('admin.platforms.addKeys.defaultProxyRotate')
+  }
   return t('admin.platforms.addKeys.defaultProxyNone')
 })
 

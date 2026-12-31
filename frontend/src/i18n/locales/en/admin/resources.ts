@@ -155,6 +155,7 @@ export default {
         proxyHint: "Each line accepts key{'|'}proxy to set a per-key proxy (proxy ID / name / URL). Without it the platform default proxy applies:",
         defaultProxySpecified: 'proxy #{id}',
         defaultProxyPool: 'auto from IP pool',
+        defaultProxyRotate: 'rotate through IP pool (per request)',
         defaultProxyNone: 'no proxy (direct)',
         parsedCount: '{count} keys',
         duplicateNotice: '{unique} unique keys ({dup} duplicates ignored)',
@@ -243,6 +244,7 @@ export default {
         defaultProxyModeNone: 'No proxy (default)',
         defaultProxyModeSpecified: 'Specific proxy',
         defaultProxyModePool: 'Auto from IP pool (least used)',
+        defaultProxyModeRotate: 'Rotate through IP pool (per request)',
         defaultProxyPlaceholder: 'Select proxy',
       },
       fields: {

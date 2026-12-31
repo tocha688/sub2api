@@ -155,6 +155,7 @@ export default {
         proxyHint: "每行可写成 key{'|'}proxy 单独指定代理（支持代理 ID / 名称 / URL）；未指定则按平台默认代理：",
         defaultProxySpecified: '指定代理 #{id}',
         defaultProxyPool: 'IP 池自动选择',
+        defaultProxyRotate: 'IP 池轮换（每次请求轮换出口 IP）',
         defaultProxyNone: '不使用代理（直连）',
         parsedCount: '共 {count} 个 Key',
         duplicateNotice: '去重后 {unique} 个 Key（忽略了 {dup} 个重复项）',
@@ -243,6 +244,7 @@ export default {
         defaultProxyModeNone: '不使用代理（默认）',
         defaultProxyModeSpecified: '指定代理',
         defaultProxyModePool: 'IP 池自动选择（最少使用优先）',
+        defaultProxyModeRotate: 'IP 池轮换（每次请求轮换出口 IP）',
         defaultProxyPlaceholder: '选择代理',
       },
       fields: {

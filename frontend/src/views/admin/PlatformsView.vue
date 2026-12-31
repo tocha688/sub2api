@@ -475,6 +475,7 @@
                 <option value="none">{{ t('admin.platforms.accountDefaults.defaultProxyModeNone') }}</option>
                 <option value="specified">{{ t('admin.platforms.accountDefaults.defaultProxyModeSpecified') }}</option>
                 <option value="pool">{{ t('admin.platforms.accountDefaults.defaultProxyModePool') }}</option>
+                <option value="rotate">{{ t('admin.platforms.accountDefaults.defaultProxyModeRotate') }}</option>
               </select>
               <div v-if="form.default_proxy_mode === 'specified'" class="mt-2">
                 <ProxySelector

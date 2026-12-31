@@ -124,6 +124,9 @@ describe('platform add-keys modal', () => {
 
     const pool = mountModal({ platform: { id: 'nvidia', default_proxy_mode: 'pool' } })
     expect(pool.get('[data-testid="platform-add-keys-proxy-hint"]').text()).toContain('defaultProxyPool')
+
+    const rotate = mountModal({ platform: { id: 'nvidia', default_proxy_mode: 'rotate' } })
+    expect(rotate.get('[data-testid="platform-add-keys-proxy-hint"]').text()).toContain('defaultProxyRotate')
   })
 
   it('stays open after success and points to key creation with the platform default group', async () => {
