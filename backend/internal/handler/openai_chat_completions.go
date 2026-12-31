@@ -417,6 +417,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 		} else {
 			h.gatewayService.ReportOpenAIAccountScheduleResult(account, openAIAccountScheduleModel(c, account, reqModel, false, result), true, nil)
 		}
+		h.recordOpenAIAccountRPM(c, account, reqLog)
 
 		submitChatUsage(result)
 		reqLog.Debug("openai_chat_completions.request_completed",

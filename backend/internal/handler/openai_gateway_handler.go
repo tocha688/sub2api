@@ -182,6 +182,17 @@ func openAIForwardSucceededForScheduling(result *service.OpenAIForwardResult) bo
 	return result.SucceededForScheduling()
 }
 
+// recordOpenAIAccountRPM 在请求成功后递增账号本分钟 RPM 计数（仅配置了 base_rpm 的账号）。
+// 与 Anthropic 网关 handler 的 IncrementAccountRPM 调用保持一致。
+func (h *OpenAIGatewayHandler) recordOpenAIAccountRPM(c *gin.Context, account *service.Account, reqLog *zap.Logger) {
+	if account == nil || account.GetBaseRPM() <= 0 {
+		return
+	}
+	if err := h.gatewayService.IncrementOpenAIAccountRPM(c.Request.Context(), account); err != nil {
+		reqLog.Warn("openai.rpm_increment_failed", zap.Int64("account_id", account.ID), zap.Error(err))
+	}
+}
+
 func openAIAccountScheduleModel(c *gin.Context, account *service.Account, forwardModel string, requireCompact bool, result *service.OpenAIForwardResult) string {
 	if result != nil {
 		if actual := strings.TrimSpace(result.UpstreamModel); actual != "" {
@@ -1028,6 +1039,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		} else {
 			h.gatewayService.ReportOpenAIAccountScheduleResult(account, openAIAccountScheduleModel(c, account, forwardModel, requireCompact, result), openAIForwardSucceededForScheduling(result), nil)
 		}
+		h.recordOpenAIAccountRPM(c, account, reqLog)
 
 		// 使用量记录通过有界 worker 池提交，避免请求热路径创建无界 goroutine。
 		submitResponsesUsage(result)
@@ -1589,6 +1601,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 		} else {
 			h.gatewayService.ReportOpenAIAccountScheduleResult(account, openAIAccountScheduleModel(c, account, currentRoutingModel, false, result), true, nil)
 		}
+		h.recordOpenAIAccountRPM(c, account, reqLog)
 
 		submitMessagesUsage(result)
 		reqLog.Debug("openai_messages.request_completed",

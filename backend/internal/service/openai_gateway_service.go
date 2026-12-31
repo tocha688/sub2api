@@ -460,6 +460,7 @@ type OpenAIGatewayService struct {
 	cfg                   *config.Config
 	codexDetector         CodexClientRestrictionDetector
 	schedulerSnapshot     *SchedulerSnapshotService
+	rpmCache              RPMCache // 每账号每分钟请求计数（base_rpm 门）
 	concurrencyService    *ConcurrencyService
 	billingService        *BillingService
 	rateLimitService      *RateLimitService
@@ -596,6 +597,15 @@ func NewOpenAIGatewayService(
 	}
 	svc.logOpenAIWSModeBootstrap()
 	return svc
+}
+
+// SetRPMCache 注入 RPM 计数缓存（与 GatewayService 共用同一 Redis 实现）。
+// 通过 setter 而非构造参数注入，避免改动大量存量调用点的位置参数。
+func (s *OpenAIGatewayService) SetRPMCache(rpmCache RPMCache) {
+	if s == nil {
+		return
+	}
+	s.rpmCache = rpmCache
 }
 
 // ResolveChannelMapping 解析渠道级模型映射（代理到 ChannelService）

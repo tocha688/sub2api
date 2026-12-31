@@ -42,7 +42,11 @@ type RPMCacheImpl struct {
 
 // NewRPMCache 创建 RPM 计数器缓存
 func NewRPMCache(rdb *redis.Client) service.RPMCache {
-	return &RPMCacheImpl{rdb: rdb}
+	c := &RPMCacheImpl{rdb: rdb}
+	// 进程级登记：OpenAI 网关构造签名不含 rpmCache（wire 生成代码保持不变），
+	// 通过共享实例复用同一计数器。
+	service.SetSharedRPMCache(c)
+	return c
 }
 
 // currentMinuteKey 获取当前分钟的完整 Redis key
