@@ -559,6 +559,30 @@ func applyCustomPlatformDefaults(input *CreateAccountInput) {
 	}
 }
 
+// AccountDefaults 返回平台配置的账号设置（并发/优先级/倍率/负载系数/base_rpm/
+// 探测开关/池模式重试次数）。未配置的字段返回零值，表示回退系统默认。
+// 平台是这些设置的唯一来源：新建账号、请求期生效、存量账号同步都读它。
+func (p *CustomPlatform) AccountDefaults() PlatformAccountDefaults {
+	if p == nil {
+		return PlatformAccountDefaults{}
+	}
+	return PlatformAccountDefaults{
+		Concurrency:        p.DefaultConcurrency,
+		Priority:           p.DefaultPriority,
+		RateMultiplier:     p.DefaultRateMultiplier,
+		LoadFactor:         p.DefaultLoadFactor,
+		BaseRPM:            p.DefaultBaseRPM,
+		ProbeEnabled:       p.DefaultProbeEnabled,
+		PoolModeRetryCount: p.DefaultPoolModeRetryCount,
+	}
+}
+
+// PlatformAccountDefaultsSyncer 是账号仓储的可选扩展：把平台级账号设置写入该平台
+// 已存在的全部账号（实现见 repository.accountRepository）。
+type PlatformAccountDefaultsSyncer interface {
+	SyncPlatformAccountDefaults(ctx context.Context, platform string, defaults PlatformAccountDefaults) (int64, error)
+}
+
 // accountDefaults 返回平台配置的账号默认值；全部未配置时返回 nil，
 // 让平台清单条目保持精简（内置平台不带该字段）。
 func (p *CustomPlatform) accountDefaults() *PlatformAccountDefaults {

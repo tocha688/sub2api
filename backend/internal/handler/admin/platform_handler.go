@@ -106,12 +106,28 @@ func (h *PlatformHandler) Create(c *gin.Context) {
 	// （admin_account.go 的默认分组逻辑），缺了它新账号会变成无分组、不可调度。
 	// 失败不阻断平台创建——管理员仍可手工建组，这里只记录。
 	defaultGroupID, groupErr := h.ensureDefaultGroup(c.Request.Context(), req.ID, req.DisplayName)
+	h.syncPlatformAccountSettings(c.Request.Context(), &req)
 	h.reloadCatalogCache()
 	response.Success(c, gin.H{
 		"platform":            req,
 		"default_group_id":    defaultGroupID,
 		"default_group_error": errorString(groupErr),
 	})
+}
+
+// syncPlatformAccountSettings 把平台级账号设置同步到该平台已有账号。
+// 失败只记录告警，不撤销平台保存（请求 hydrate 仍会按平台值生效）。
+func (h *PlatformHandler) syncPlatformAccountSettings(ctx context.Context, platform *service.CustomPlatform) {
+	if h.accountRepo == nil || platform == nil {
+		return
+	}
+	syncer, ok := h.accountRepo.(service.PlatformAccountDefaultsSyncer)
+	if !ok {
+		return
+	}
+	if _, err := syncer.SyncPlatformAccountDefaults(ctx, platform.ID, platform.AccountDefaults()); err != nil {
+		slog.Warn("platform_account_defaults_sync_failed", "platform", platform.ID, "error", err)
+	}
 }
 
 // ensureDefaultGroup 确保自定义平台存在 {platform}-default 分组。
@@ -210,6 +226,10 @@ func (h *PlatformHandler) Update(c *gin.Context) {
 		response.ErrorFrom(c, infraerrors.BadRequest("CUSTOM_PLATFORM_INVALID", err.Error()))
 		return
 	}
+	// 平台级账号设置（并发/优先级/倍率/负载系数/base_rpm/池模式重试次数/探测开关）
+	// 是账号的唯一来源：保存平台配置后立即写入该平台全部账号，账号列表与调度
+	// 读到的就是平台值（账号不再单独维护这些字段）。
+	h.syncPlatformAccountSettings(c.Request.Context(), &req)
 	h.reloadCatalogCache()
 	response.Success(c, req)
 }

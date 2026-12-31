@@ -405,7 +405,7 @@
           </div>
         </div>
 
-        <!-- 账号默认值：账号创建时只填名字 + key，下列配置自动继承 -->
+        <!-- 账户设置：平台下全部账号统一使用下列配置（账号不再单独配置） -->
         <div class="rounded-lg border border-gray-200 p-4 dark:border-dark-600">
           <h4 class="text-sm font-medium text-gray-900 dark:text-white">
             {{ t('admin.platforms.accountDefaults.title') }}

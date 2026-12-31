@@ -3475,6 +3475,98 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 	return rows, nil
 }
 
+// SyncPlatformAccountDefaults 把平台级账号设置写入该平台下全部账号。
+//
+// 平台是账号级配置（并发/优先级/倍率/负载系数/base_rpm/探测开关/池模式重试
+// 次数）的唯一来源；保存平台配置后调用本方法，账号行立即跟随平台配置，
+// 账号列表（容量列）与调度读到的都是平台值。返回被更新的账号数。
+func (r *accountRepository) SyncPlatformAccountDefaults(ctx context.Context, platform string, defaults service.PlatformAccountDefaults) (int64, error) {
+	if r == nil || strings.TrimSpace(platform) == "" {
+		return 0, nil
+	}
+
+	priority := 0
+	if defaults.Priority != nil {
+		priority = *defaults.Priority
+	}
+	rateMultiplier := 1.0
+	if defaults.RateMultiplier != nil {
+		rateMultiplier = *defaults.RateMultiplier
+	}
+	var loadFactor any
+	if defaults.LoadFactor != nil && *defaults.LoadFactor > 0 {
+		loadFactor = *defaults.LoadFactor
+	}
+
+	args := []any{platform, defaults.Concurrency, priority, rateMultiplier, loadFactor}
+	next := 6
+
+	extraExpr := "extra - 'base_rpm'"
+	if defaults.BaseRPM > 0 {
+		extraExpr = "extra || jsonb_build_object('base_rpm', $" + itoa(next) + "::int)"
+		args = append(args, defaults.BaseRPM)
+		next++
+	}
+	if defaults.ProbeEnabled != nil {
+		key := service.UpstreamBillingProbeEnabledExtraKey
+		if *defaults.ProbeEnabled {
+			extraExpr = "(" + extraExpr + ") || jsonb_build_object('" + key + "', $" + itoa(next) + "::boolean)"
+			args = append(args, true)
+			next++
+		} else {
+			extraExpr = "(" + extraExpr + ") - '" + key + "'"
+		}
+	}
+
+	credentialExpr := "credentials - 'pool_mode_retry_count'"
+	if defaults.PoolModeRetryCount > 0 {
+		credentialExpr = "credentials || jsonb_build_object('pool_mode_retry_count', $" + itoa(next) + "::int)"
+		args = append(args, defaults.PoolModeRetryCount)
+		next++
+	}
+
+	query := `
+		UPDATE accounts
+		SET concurrency = $2,
+		    priority = $3,
+		    rate_multiplier = $4,
+		    load_factor = $5,
+		    extra = ` + extraExpr + `,
+		    credentials = ` + credentialExpr + `,
+		    updated_at = now()
+		WHERE platform = $1 AND deleted_at IS NULL
+		RETURNING id
+	`
+
+	rows, err := r.sql.QueryContext(ctx, query, args...)
+	if err != nil {
+		return 0, err
+	}
+	ids := make([]int64, 0, 128)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return 0, err
+	}
+	if len(ids) > 0 {
+		payload := map[string]any{"account_ids": ids}
+		if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountBulkChanged, nil, nil, payload); err != nil {
+			logger.LegacyPrintf("repository.account", "[Scheduler] platform defaults sync outbox failed: platform=%s err=%v", platform, err)
+		}
+	}
+	return int64(len(ids)), nil
+}
+
 type accountGroupQueryOptions struct {
 	status               string
 	schedulable          bool

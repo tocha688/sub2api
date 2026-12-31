@@ -54,6 +54,13 @@ func applyPlatformAccountSettings(account *Account) {
 		} else {
 			delete(account.Extra, "base_rpm")
 		}
+		if platform.DefaultProbeEnabled != nil {
+			if *platform.DefaultProbeEnabled {
+				account.Extra[UpstreamBillingProbeEnabledExtraKey] = true
+			} else {
+				delete(account.Extra, UpstreamBillingProbeEnabledExtraKey)
+			}
+		}
 	}
 	if account.Credentials != nil {
 		if platform.DefaultPoolModeRetryCount > 0 {

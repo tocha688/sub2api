@@ -19,7 +19,7 @@ export interface CustomPlatform {
   model_mapping?: Record<string, string>
   default_test_model?: string
   enabled: boolean
-  /** 账号默认值：新建账号时继承，账号上显式填写的值优先。 */
+  /** 账户设置：平台下全部账号统一生效，账号不再单独配置。 */
   default_concurrency?: number
   default_priority?: number
   default_rate_multiplier?: number
