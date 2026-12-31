@@ -620,6 +620,22 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if err != nil {
 		return nil, err
 	}
+	// 账号级配置与平台重复的字段已删除：并发 / 优先级 / 倍率 / 负载系数 / 探测开关 /
+	// base_rpm / 池模式重试次数由平台配置（CustomPlatform.Default*）决定，更新请求里的同名值忽略。
+	if isCustomPlatformAccount(account.Platform) {
+		input.Concurrency = nil
+		input.Priority = nil
+		input.RateMultiplier = nil
+		input.LoadFactor = nil
+		input.ProbeEnabled = nil
+		if input.Extra != nil {
+			delete(input.Extra, "base_rpm")
+			delete(input.Extra, UpstreamBillingProbeEnabledExtraKey)
+		}
+		if input.Credentials != nil {
+			delete(input.Credentials, "pool_mode_retry_count")
+		}
+	}
 	if account.Platform == PlatformTypeSafe && input.Type != "" && input.Type != AccountTypeAPIKey {
 		return nil, errors.New("typesafe accounts only support apikey credentials")
 	}
@@ -972,6 +988,18 @@ func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, upd
 // BulkUpdateAccounts updates multiple accounts in one request.
 // It merges credentials/extra keys instead of overwriting the whole object.
 func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUpdateAccountsInput) (*BulkUpdateAccountsResult, error) {
+	// 账号级重复配置已删除（平台级唯一控制）：批量编辑里同名账号字段一律忽略。
+	input.Concurrency = nil
+	input.Priority = nil
+	input.RateMultiplier = nil
+	input.LoadFactor = nil
+	input.ProbeEnabled = nil
+	if input.Extra != nil {
+		delete(input.Extra, "base_rpm")
+	}
+	if input.Credentials != nil {
+		delete(input.Credentials, "pool_mode_retry_count")
+	}
 	// Managed probe/session state may only enter through dedicated typed endpoints.
 	input.Extra = sanitizedCodexFingerprintExtraUpdates(input.Extra)
 	input.Extra = stripOpenAIAutoResetCreditManagedExtra(input.Extra, true)

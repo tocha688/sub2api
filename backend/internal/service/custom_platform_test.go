@@ -333,7 +333,7 @@ func TestCustomPlatformAccountDefaults(t *testing.T) {
 		require.Equal(t, 5, input.Credentials["pool_mode_retry_count"])
 	})
 
-	t.Run("explicit account values win", func(t *testing.T) {
+	t.Run("platform values override account-level duplicates", func(t *testing.T) {
 		own := 9.0
 		ownNotes := "账号自己的备注"
 		input := &CreateAccountInput{
@@ -346,12 +346,12 @@ func TestCustomPlatformAccountDefaults(t *testing.T) {
 			Credentials:    map[string]any{"pool_mode_retry_count": 2},
 		}
 		applyCustomPlatformDefaults(input)
-		require.Equal(t, 3, input.Concurrency, "显式并发不被覆盖")
-		require.Equal(t, 1, input.Priority, "显式优先级不被覆盖")
-		require.Equal(t, 9.0, *input.RateMultiplier, "显式倍率不被覆盖")
-		require.Equal(t, 5, input.Extra["base_rpm"], "显式 RPM 不被覆盖")
-		require.Equal(t, "账号自己的备注", *input.Notes, "显式备注不被覆盖")
-		require.Equal(t, 2, input.Credentials["pool_mode_retry_count"], "显式重试次数不被覆盖")
+		require.Equal(t, 12, input.Concurrency, "并发以平台配置为准")
+		require.Equal(t, 7, input.Priority, "优先级以平台配置为准")
+		require.Equal(t, 0.5, *input.RateMultiplier, "倍率以平台配置为准")
+		require.Equal(t, 60, input.Extra["base_rpm"], "RPM 以平台配置为准")
+		require.Equal(t, "账号自己的备注", *input.Notes, "备注属账号信息，保留账号自己的值")
+		require.Equal(t, 5, input.Credentials["pool_mode_retry_count"], "池重试次数以平台配置为准")
 	})
 
 	t.Run("built-in platform is untouched", func(t *testing.T) {

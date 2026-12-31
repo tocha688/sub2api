@@ -135,5 +135,5 @@ func TestGetPoolModeRetryCount_FallsBackToPlatformDefault(t *testing.T) {
 	require.Equal(t, 6, account.GetPoolModeRetryCount(), "账号未配置时用平台默认重试次数")
 
 	account.Credentials["pool_mode_retry_count"] = 2
-	require.Equal(t, 2, account.GetPoolModeRetryCount(), "账号显式配置优先")
+	require.Equal(t, 6, account.GetPoolModeRetryCount(), "平台默认优先于账号配置")
 }

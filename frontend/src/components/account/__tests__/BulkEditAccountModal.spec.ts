@@ -98,33 +98,6 @@ describe('BulkEditAccountModal', () => {
     } as any)
   })
 
-  it('批量修改倍率时提示自动同步账号需要先关闭同步', async () => {
-    const wrapper = mountModal()
-
-    expect(wrapper.find('[data-testid="bulk-rate-sync-warning"]').exists()).toBe(false)
-    await wrapper.get('#bulk-edit-rate-multiplier-enabled').setValue(true)
-
-    expect(wrapper.get('[data-testid="bulk-rate-sync-warning"]').text()).toContain(
-      'admin.accounts.bulkEdit.rateSyncWarning'
-    )
-  })
-
-  it('后端拒绝修改同步账号倍率时展示专用错误', async () => {
-    vi.mocked(adminAPI.accounts.bulkUpdate).mockRejectedValueOnce({
-      status: 409,
-      reason: 'UPSTREAM_BILLING_RATE_SYNC_BULK_CONFLICT',
-      metadata: { count: '2' },
-      message: 'conflict'
-    })
-    const wrapper = mountModal()
-
-    await wrapper.get('#bulk-edit-rate-multiplier-enabled').setValue(true)
-    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
-    await flushPromises()
-
-    expect(showError).toHaveBeenCalledWith('admin.accounts.bulkEdit.rateSyncConflict')
-  })
-
   it('antigravity 白名单包含 Gemini 图片模型且过滤掉普通 GPT 模型', async () => {
     const wrapper = mountModal()
     const selector = wrapper.findComponent(ModelWhitelistSelector)

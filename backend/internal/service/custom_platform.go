@@ -495,19 +495,11 @@ func (p *CustomPlatform) DefaultModelIDs() []string {
 	return nil
 }
 
-// ApplyAccountDefaults 把平台配置的默认值填进账号创建输入。
+// applyCustomPlatformDefaults 把平台配置的账号默认值写进账号创建输入。
 //
-// 只在对应字段为空时填充，账号上显式指定的值始终优先：
-//   - Concurrency == 0        → 用平台的 DefaultConcurrency
-//   - Priority 未显式给出      → 由调用方决定；这里仅在平台配置了非 nil 值时覆盖
-//     （CreateAccountInput.Priority 是值类型，无法区分「未填」与「填 0」，
-//     因此只在平台默认值非 nil 且非 0 时生效，避免把显式 0 覆盖掉）
-//   - RateMultiplier == nil   → 用平台的 DefaultRateMultiplier
-//   - LoadFactor == nil       → 用平台的 DefaultLoadFactor
-//   - Extra 里的 base_rpm 缺失 → 用平台的 DefaultBaseRPM
-//   - ProbeEnabled == nil     → 用平台的 DefaultProbeEnabled
-//   - Notes == ""             → 用平台的 Notes
-//   - credentials 里 pool_mode_retry_count 缺失 → 用平台的 DefaultPoolModeRetryCount
+// 账号级配置已删除：并发 / 优先级 / 倍率 / 负载系数 / base_rpm / 探测开关 /
+// 池模式重试次数一律以平台配置为准（未配置回退系统默认），请求里携带的同名
+// 账号级字段会被覆盖忽略。只有账号专属信息（名称/备注）保留账号自己的值。
 func applyCustomPlatformDefaults(input *CreateAccountInput) {
 	if input == nil {
 		return
@@ -521,43 +513,49 @@ func applyCustomPlatformDefaults(input *CreateAccountInput) {
 		return
 	}
 
-	if input.Concurrency == 0 && platform.DefaultConcurrency > 0 {
-		input.Concurrency = platform.DefaultConcurrency
-	}
-	if input.Priority == 0 && platform.DefaultPriority != nil && *platform.DefaultPriority != 0 {
+	input.Concurrency = platform.DefaultConcurrency
+	if platform.DefaultPriority != nil {
 		input.Priority = *platform.DefaultPriority
+	} else {
+		input.Priority = 0
 	}
-	if input.RateMultiplier == nil && platform.DefaultRateMultiplier != nil {
+	if platform.DefaultRateMultiplier != nil {
 		value := *platform.DefaultRateMultiplier
 		input.RateMultiplier = &value
+	} else {
+		input.RateMultiplier = nil
 	}
-	if input.LoadFactor == nil && platform.DefaultLoadFactor != nil {
+	if platform.DefaultLoadFactor != nil {
 		value := *platform.DefaultLoadFactor
 		input.LoadFactor = &value
+	} else {
+		input.LoadFactor = nil
 	}
-	if input.ProbeEnabled == nil && platform.DefaultProbeEnabled != nil {
+	if platform.DefaultProbeEnabled != nil {
 		value := *platform.DefaultProbeEnabled
 		input.ProbeEnabled = &value
+	} else {
+		input.ProbeEnabled = nil
 	}
 	if platform.Notes != "" && (input.Notes == nil || strings.TrimSpace(*input.Notes) == "") {
 		notes := platform.Notes
 		input.Notes = &notes
 	}
+	if input.Extra == nil {
+		input.Extra = make(map[string]any, 1)
+	}
 	if platform.DefaultBaseRPM > 0 {
-		if input.Extra == nil {
-			input.Extra = make(map[string]any, 1)
-		}
-		if _, exists := input.Extra["base_rpm"]; !exists {
-			input.Extra["base_rpm"] = platform.DefaultBaseRPM
-		}
+		input.Extra["base_rpm"] = platform.DefaultBaseRPM
+	} else {
+		delete(input.Extra, "base_rpm")
+	}
+	if input.Credentials == nil {
+		input.Credentials = make(map[string]any, 1)
 	}
 	if platform.DefaultPoolModeRetryCount > 0 {
-		if input.Credentials == nil {
-			input.Credentials = make(map[string]any, 1)
-		}
-		if _, exists := input.Credentials["pool_mode_retry_count"]; !exists {
-			input.Credentials["pool_mode_retry_count"] = platform.DefaultPoolModeRetryCount
-		}
+		input.Credentials["pool_mode_retry_count"] = platform.DefaultPoolModeRetryCount
+	} else {
+		delete(input.Credentials, "pool_mode_retry_count")
 	}
 }
 

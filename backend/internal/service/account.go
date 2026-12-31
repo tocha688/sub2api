@@ -1292,6 +1292,15 @@ func (a *Account) GetPoolModeRetryCount() int {
 	if a == nil || !a.IsPoolMode() || a.Credentials == nil {
 		return defaultPoolModeRetryCount
 	}
+	// 平台配置（DefaultPoolModeRetryCount）优先，账号凭据里的同名字段只作兼容回退。
+	if registry := currentCustomPlatformRegistry(); registry != nil {
+		if p, ok := registry.Lookup(a.Platform); ok && p != nil && p.DefaultPoolModeRetryCount > 0 {
+			if p.DefaultPoolModeRetryCount > maxPoolModeRetryCount {
+				return maxPoolModeRetryCount
+			}
+			return p.DefaultPoolModeRetryCount
+		}
+	}
 	raw, ok := a.Credentials["pool_mode_retry_count"]
 	if !ok || raw == nil {
 		return platformDefaultPoolModeRetryCount(a.Platform)
